@@ -1,5 +1,12 @@
+#Basically a list of stuff not to commit to git. 
+#This is a generated template for a .gitignore 
+#file that can be used for various programming languages and frameworks.
+#which covers most of the common files and directories that should be ignored by Git,
+#
+#as well as variables that should be kept secret and not committed to version control
+
 # ==========================================
-# Secrets & environment (NEVER commit these)
+# Secrets & environment variables
 # ==========================================
 .env
 .env.*
