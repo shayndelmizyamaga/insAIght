@@ -1,16 +1,60 @@
-# React + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+# insAIght
 
-Currently, two official plugins are available:
+**Team Name:** Git H4ppens  
+**Course:** Software Project Development
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Project Overview
+insAIght is an AI-assisted mobile study application designed to help students prepare study materials, review lessons, and identify topics that need improvement. The application allows students to submit lesson content, generate summaries and notes, and create quizzes to assess their understanding.
 
-## React Compiler
+## Problem Statement
+Traditional study materials often follow a one-size-fits-all approach, making it difficult for students to identify their weak areas. As a result, students may spend unnecessary time reviewing topics they already understand instead of focusing on lessons where they need improvement.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Target Users
+- Students preparing for quizzes and examinations
+- Students who need help organizing and reviewing lessons
+- Students who want to identify areas that need further improvement
 
-## Expanding the ESLint configuration
+## Core Features
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+### Must-Have
+- Submit or paste lesson materials
+- Review and manually edit generated notes
+- Generate quizzes based on finalized study materials
+- Display quiz scores and incorrect answers
+- Identify key topics that need further review
+
+### Should-Have
+- Upload PDF, DOCX, and TXT files
+- Customize quiz length and question types
+- Export finalized notes and quizzes as PDF or TXT
+
+### Nice-to-Have
+- Audio recording and transcription
+- Video transcription from educational videos
+- Additional AI-powered study assistance
+
+## Technology Stack
+To be finalized by the development team.
+
+## Development Team
+**Team Name:** Git H4ppens
+
+Team member names and assigned roles will be added once finalized.
+
+## Installation and Setup
+Setup instructions will be provided once the initial mobile application structure and technology stack are finalized.
+
+## Project Management
+**Project Management Tool:** ClickUp  
+**ClickUp Board:** [Insert ClickUp URL]
+
+## GitHub Workflow
+- `main` - Stable project code
+- `feature/<issue-number>-<short-name>` - Feature development
+- `fix/<issue-number>-<short-name>` - Bug fixes
+
+Each development task will be linked to a GitHub issue. Changes must be submitted through pull requests and reviewed by at least one team member before merging.
+
+## Development Status
+Project setup and feature planning in progress.
