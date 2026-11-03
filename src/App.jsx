@@ -5,6 +5,8 @@ import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 
+import ResultsPage from "./pages/ResultsPage";
+
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
@@ -95,33 +97,52 @@ function App() {
   };
 
   return (
-    <>
-      {page === "input" && (
-        <LessonInput
-          onSubmitLesson={handleLessonSubmit}
-        />
-      )}
+  <>
+    {/* Temporary navigation for testing */}
+    <div style={{ padding: "12px" }}>
+      <button
+        type="button"
+        onClick={() => setPage("input")}
+      >
+        Lesson Page
+      </button>
 
-      {page === "summary" && (
-        <LessonSummary
-          result={displayedResult}
-          loading={loading}
-          error={error}
-          onBack={handleBackToInput}
-          onRetry={handleRetry}
-          onEdit={handleEditNotes}
-        />
-      )}
+      <button
+        type="button"
+        onClick={() => setPage("results")}
+      >
+        Results Page
+      </button>
+    </div>
 
-      {page === "edit" && result && (
-        <EditableNotes
-          initialNotes={displayedResult}
-          onBack={handleBackToSummary}
-          onFinalize={handleFinalizeNotes}
-        />
-      )}
-    </>
-  );
+    {page === "results" && <ResultsPage />}
+
+    {page === "input" && (
+      <LessonInput
+        onSubmitLesson={handleLessonSubmit}
+      />
+    )}
+
+    {page === "summary" && (
+      <LessonSummary
+        result={displayedResult}
+        loading={loading}
+        error={error}
+        onBack={handleBackToInput}
+        onRetry={handleRetry}
+        onEdit={handleEditNotes}
+      />
+    )}
+
+    {page === "edit" && result && (
+      <EditableNotes
+        initialNotes={displayedResult}
+        onBack={handleBackToSummary}
+        onFinalize={handleFinalizeNotes}
+      />
+    )}
+  </>
+);
 }
 
 export default App;
