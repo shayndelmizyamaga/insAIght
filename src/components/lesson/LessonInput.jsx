@@ -6,14 +6,12 @@ function LessonInput({ onSubmitLesson }) {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
 
     if (!title.trim() || !content.trim()) {
       setError("Please fill in all fields.");
-      setSuccess(false);
       return;
     }
 
@@ -23,7 +21,6 @@ function LessonInput({ onSubmitLesson }) {
     };
 
     setError("");
-    setSuccess(true);
 
     // Pass lesson data to C2 through the parent
     if (onSubmitLesson) {
@@ -57,7 +54,6 @@ function LessonInput({ onSubmitLesson }) {
                 onChange={(e) => {
                   setTitle(e.target.value);
                   setError("");
-                  setSuccess(false);
                 }}
               />
             </div>
@@ -75,7 +71,6 @@ function LessonInput({ onSubmitLesson }) {
                 onChange={(e) => {
                   setContent(e.target.value);
                   setError("");
-                  setSuccess(false);
                 }}
               />
 
@@ -88,12 +83,6 @@ function LessonInput({ onSubmitLesson }) {
             {error && (
               <p className="lesson-error" role="alert">
                 {error}
-              </p>
-            )}
-
-            {success && (
-              <p className="lesson-success" role="status">
-                Lesson validated and ready for summary!
               </p>
             )}
 

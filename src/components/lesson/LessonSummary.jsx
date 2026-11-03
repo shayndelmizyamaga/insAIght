@@ -7,6 +7,7 @@ function LessonSummary({
   error,
   onBack,
   onRetry,
+  onEdit,
 }) {
   return (
     <div className="summary-page">
@@ -115,12 +116,8 @@ function LessonSummary({
                 using it for studying.
               </p>
 
-              <button
-                type="button"
-                disabled
-                title="Available in C3"
-              >
-                Edit Notes (Coming Soon)
+              <button type="button" onClick={onEdit}>
+                Edit Notes →
               </button>
             </div>
           </div>

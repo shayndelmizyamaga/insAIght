@@ -1,6 +1,10 @@
+
 import { useEffect, useState } from "react";
+
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
+import EditableNotes from "./components/lesson/EditableNotes";
+
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
@@ -10,18 +14,23 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [requestId, setRequestId] = useState(0);
+  const [finalizedNotes, setFinalizedNotes] = useState(null);
+  const displayedResult = finalizedNotes || result;
 
+  // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
     setLesson(submittedLesson);
     setResult(null);
+    setFinalizedNotes(null);
     setError("");
     setLoading(true);
     setPage("summary");
     setRequestId((previous) => previous + 1);
   };
 
+  // C2: Generate demo summary
   useEffect(() => {
-    if (page !== "summary" || !lesson || requestId === 0) {
+    if (!lesson || requestId === 0) {
       return;
     }
 
@@ -49,19 +58,40 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [page, lesson, requestId]);
+  }, [lesson, requestId]);
 
+  // C2: Retry summary generation
   const handleRetry = () => {
     setResult(null);
+    setFinalizedNotes(null);
     setError("");
     setLoading(true);
     setRequestId((previous) => previous + 1);
   };
 
-  const handleBack = () => {
+  // Return to C1
+  const handleBackToInput = () => {
     setPage("input");
     setLoading(false);
     setError("");
+  };
+
+  // Open C3
+  const handleEditNotes = () => {
+    if (result) {
+      setPage("edit");
+    }
+  };
+
+  // Return to C2
+  const handleBackToSummary = () => {
+    setPage("summary");
+  };
+
+  // C3: Finalize notes
+  const handleFinalizeNotes = (notes) => {
+    setFinalizedNotes(notes);
+    console.log("Finalized notes:", notes);
   };
 
   return (
@@ -74,11 +104,20 @@ function App() {
 
       {page === "summary" && (
         <LessonSummary
-          result={result}
+          result={displayedResult}
           loading={loading}
           error={error}
-          onBack={handleBack}
+          onBack={handleBackToInput}
           onRetry={handleRetry}
+          onEdit={handleEditNotes}
+        />
+      )}
+
+      {page === "edit" && result && (
+        <EditableNotes
+          initialNotes={displayedResult}
+          onBack={handleBackToSummary}
+          onFinalize={handleFinalizeNotes}
         />
       )}
     </>
