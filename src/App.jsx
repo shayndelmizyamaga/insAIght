@@ -1,14 +1,17 @@
-
 import { useEffect, useState } from "react";
 
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 
+import QuizGenerator from "./components/quiz/QuizGenerator";
+import QuizAnswering from "./components/quiz/QuizAnswering";
+import QuizResults from "./components/quiz/QuizResults";
+
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
-  const [page, setPage] = useState("input");
+  const [page, setPage] = useState("input"); // "input" | "summary" | "edit" | "quiz-gen" | "quiz-answer" | "quiz-results"
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -16,6 +19,10 @@ function App() {
   const [requestId, setRequestId] = useState(0);
   const [finalizedNotes, setFinalizedNotes] = useState(null);
   const displayedResult = finalizedNotes || result;
+
+  // Quiz Engine State
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [userAnswers, setUserAnswers] = useState({});
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
@@ -92,6 +99,25 @@ function App() {
   const handleFinalizeNotes = (notes) => {
     setFinalizedNotes(notes);
     console.log("Finalized notes:", notes);
+    setPage("quiz-gen"); // Transition directly to Quiz Generator
+  };
+
+  // K1 / K4: Quiz Generated Callback
+  const handleQuizGenerated = (questions) => {
+    setQuizQuestions(questions);
+    setPage("quiz-answer");
+  };
+
+  // K2 / K3: Quiz Submitted Callback
+  const handleQuizSubmitted = (answers) => {
+    setUserAnswers(answers);
+    setPage("quiz-results");
+  };
+
+  // K: Restart Quiz
+  const handleRetakeQuiz = () => {
+    setUserAnswers({});
+    setPage("quiz-gen");
   };
 
   return (
@@ -118,6 +144,30 @@ function App() {
           initialNotes={displayedResult}
           onBack={handleBackToSummary}
           onFinalize={handleFinalizeNotes}
+        />
+      )}
+
+      {page === "quiz-gen" && (
+        <QuizGenerator
+          finalizedNotes={displayedResult}
+          onQuizGenerated={handleQuizGenerated}
+          onBack={handleBackToSummary}
+        />
+      )}
+
+      {page === "quiz-answer" && (
+        <QuizAnswering
+          questions={quizQuestions}
+          onSubmitQuiz={handleQuizSubmitted}
+        />
+      )}
+
+      {page === "quiz-results" && (
+        <QuizResults
+          questions={quizQuestions}
+          userAnswers={userAnswers}
+          onRetake={handleRetakeQuiz}
+          onBackToNotes={handleBackToSummary}
         />
       )}
     </>
