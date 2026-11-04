@@ -1,7 +1,7 @@
 import quizTemplates from './quizTemplates.json';
 
 /**
- * Service Class to generate quiz questions based on notes and question count
+ * Service to generate dynamic quiz questions based on notes and dynamic count selection.
  */
 export async function generateQuizFromNotes(finalizedNotes, numQuestions = 5, signal) {
   await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -14,17 +14,19 @@ export async function generateQuizFromNotes(finalizedNotes, numQuestions = 5, si
     throw new Error("No finalized notes available to generate quiz.");
   }
 
-  const notesText = typeof finalizedNotes === 'string' 
-    ? finalizedNotes 
-    : JSON.stringify(finalizedNotes);
-  const snippet = notesText.length > 60 ? notesText.slice(0, 60) + '...' : notesText;
+  let rawText = "";
+  if (typeof finalizedNotes === 'string') {
+    rawText = finalizedNotes;
+  } else if (typeof finalizedNotes === 'object') {
+    rawText = finalizedNotes.summary || finalizedNotes.title || JSON.stringify(finalizedNotes);
+  }
 
-  // Cap requested question count to max 10
+  const snippet = rawText.length > 60 ? rawText.slice(0, 60) + '...' : rawText;
+
   const count = Math.max(1, Math.min(10, numQuestions));
   const generatedQuestions = [];
 
   for (let i = 0; i < count; i++) {
-    // Read from template array (cycles smoothly if count exceeds template list length)
     const template = quizTemplates[i % quizTemplates.length];
     const cycleNum = Math.floor(i / quizTemplates.length) + 1;
 
