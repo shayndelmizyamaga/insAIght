@@ -1,0 +1,55 @@
+[
+  {
+    "topic": "Core Lesson Concept",
+    "questionTemplate": "Based on your notes: \"{snippet}\", what is the primary focus of this section?",
+    "options": [
+      "Primary concept outlined in the lesson summary",
+      "An unrelated peripheral detail",
+      "Historical background context",
+      "None of the above"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Key Takeaways",
+    "questionTemplate": "Which statement best aligns with the main takeaway in: \"{snippet}\"?",
+    "options": [
+      "The primary topic details captured during note finalization",
+      "Contradictory assumptions not mentioned in notes",
+      "External reference material",
+      "Deprecated specification guidelines"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Summary Synthesis",
+    "questionTemplate": "True or False: The section \"{snippet}\" highlights a critical study requirement.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Practical Application",
+    "questionTemplate": "How should the concepts discussed in \"{snippet}\" be applied?",
+    "options": [
+      "Follow the structured process outlined in the study notes",
+      "Bypass validation steps entirely",
+      "Apply outdated legacy methods",
+      "Disregard core architectural principles"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Detailed Analysis",
+    "questionTemplate": "What detail is emphasized in the passage: \"{snippet}\"?",
+    "options": [
+      "Specific key facts and relationships within the topic",
+      "Irrelevant background background noise",
+      "Unverified third-party assumptions",
+      "Formatting syntax error warnings"
+    ],
+    "correctAnswer": 0
+  }
+]

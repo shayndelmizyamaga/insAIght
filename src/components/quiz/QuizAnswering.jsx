@@ -14,13 +14,13 @@ export default function QuizAnswering({ questions, onSubmitQuiz }) {
   };
 
   return (
-    <div style={{ padding: '24px', border: '1px solid #E5E7EB', borderRadius: '12px', maxWidth: '500px', margin: '20px auto', backgroundColor: '#FFFFFF', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
+    <div style={{ padding: '24px', border: '1px solid #E5E7EB', borderRadius: '12px', maxWidth: '520px', margin: '20px auto', backgroundColor: '#FFFFFF', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: '#6B7280', fontSize: '14px' }}>
         <span>Question {currentIndex + 1} of {questions.length}</span>
         <span>Topic: {currentQuestion.topic}</span>
       </div>
 
-      <h3 style={{ marginBottom: '20px', color: '#111827' }}>{currentQuestion.question}</h3>
+      <h3 style={{ marginBottom: '20px', color: '#111827', fontSize: '18px' }}>{currentQuestion.question}</h3>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '24px' }}>
         {currentQuestion.options.map((option, idx) => {
@@ -50,22 +50,22 @@ export default function QuizAnswering({ questions, onSubmitQuiz }) {
         <button 
           onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))} 
           disabled={currentIndex === 0} 
-          style={{ padding: '8px 16px', borderRadius: '6px', border: '1px solid #D1D5DB', backgroundColor: '#F9FAFB', cursor: currentIndex === 0 ? 'not-allowed' : 'pointer' }}
+          style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #D1D5DB', backgroundColor: '#F9FAFB', cursor: currentIndex === 0 ? 'not-allowed' : 'pointer' }}
         >
-          Previous
+          Back
         </button>
 
         {currentIndex === questions.length - 1 ? (
           <button 
             onClick={() => onSubmitQuiz(selectedAnswers)} 
-            style={{ padding: '8px 16px', backgroundColor: '#10B981', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
+            style={{ padding: '10px 18px', backgroundColor: '#10B981', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
           >
             Submit Quiz
           </button>
         ) : (
           <button 
             onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))} 
-            style={{ padding: '8px 16px', backgroundColor: '#4F46E5', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
+            style={{ padding: '10px 18px', backgroundColor: '#4F46E5', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
           >
             Next
           </button>
