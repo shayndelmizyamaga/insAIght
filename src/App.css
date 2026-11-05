@@ -17,6 +17,13 @@
   }
 }
 
+.auth-navigation {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 0;
+}
+
 .hero {
   position: relative;
 

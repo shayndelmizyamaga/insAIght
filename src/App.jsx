@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
+import Login from "./components/auth/Login";
+import Registration from "./components/auth/Registration";
 
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
-  const [page, setPage] = useState("input");
+  const [page, setPage] = useState("login");
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -101,6 +103,10 @@ function App() {
           onSubmitLesson={handleLessonSubmit}
         />
       )}
+
+      {page === "login" && <Login onNavigate={setPage} />}
+
+      {page === "register" && <Registration onNavigate={setPage} />}
 
       {page === "summary" && (
         <LessonSummary
