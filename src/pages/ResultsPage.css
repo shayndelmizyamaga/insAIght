@@ -1,0 +1,19 @@
+.results-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px;
+  text-align: left;
+  font-family: Arial, sans-serif;
+}
+.results-page h1, .results-page h2 { margin: 0 0 12px; }
+.results-page p { margin: 8px 0; }
+.results-section { border: 1px solid; padding: 18px; margin: 20px 0; }
+.answer-list { padding-left: 24px; }
+.answer-list li { padding: 12px 0; border-bottom: 1px solid; }
+.answer-list li:last-child { border-bottom: 0; }
+.results-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+.results-actions button { padding: 10px 16px; cursor: pointer; }
+.results-actions button:disabled { cursor: not-allowed; opacity: 0.5; }
+.sample-label { font-size: 0.9rem; }

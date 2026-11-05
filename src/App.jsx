@@ -7,6 +7,7 @@ import EditableNotes from "./components/lesson/EditableNotes";
 import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import QuizResults from "./components/quiz/QuizResults";
+import ResultsPage from "./pages/ResultsPage";
 
 import { getLessonSummary } from "./components/lesson/summaryService";
 
@@ -39,7 +40,7 @@ function App() {
   useEffect(() => {
     if (!lesson || requestId === 0) {
       return;
-    }
+   }
 
     const controller = new AbortController();
 
@@ -121,7 +122,27 @@ function App() {
   };
 
   return (
+  
     <>
+      {/* Temporary navigation for testing */}
+      <div style={{ padding: "12px" }}>
+        <button
+          type="button"
+          onClick={() => setPage("input")}
+        >
+          Lesson Page
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPage("results")}
+        >
+          Results Page
+        </button>
+      </div>
+
+      {page === "results" && <ResultsPage />}
+
       {page === "input" && (
         <LessonInput
           onSubmitLesson={handleLessonSubmit}
@@ -147,29 +168,29 @@ function App() {
         />
       )}
 
-      {page === "quiz-gen" && (
-        <QuizGenerator
-          finalizedNotes={displayedResult}
-          onQuizGenerated={handleQuizGenerated}
-          onBack={handleBackToSummary}
-        />
-      )}
+       {page === "quiz-gen" && (
+         <QuizGenerator
+           finalizedNotes={displayedResult}
+           onQuizGenerated={handleQuizGenerated}
+           onBack={handleBackToSummary}
+         />
+       )}
 
-      {page === "quiz-answer" && (
-        <QuizAnswering
-          questions={quizQuestions}
-          onSubmitQuiz={handleQuizSubmitted}
-        />
-      )}
+       {page === "quiz-answer" && (
+         <QuizAnswering
+           questions={quizQuestions}
+           onSubmitQuiz={handleQuizSubmitted}
+         />
+       )}
 
-      {page === "quiz-results" && (
-        <QuizResults
-          questions={quizQuestions}
-          userAnswers={userAnswers}
-          onRetake={handleRetakeQuiz}
-          onBackToNotes={handleBackToSummary}
-        />
-      )}
+       {page === "quiz-results" && (
+         <QuizResults
+           questions={quizQuestions}
+           userAnswers={userAnswers}
+           onRetake={handleRetakeQuiz}
+           onBackToNotes={handleBackToSummary}        
+          />
+        )}
     </>
   );
 }
