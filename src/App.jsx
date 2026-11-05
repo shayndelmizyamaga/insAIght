@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 import LessonInput from "./components/lesson/LessonInput";
@@ -6,6 +5,11 @@ import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 import Login from "./components/auth/Login";
 import Registration from "./components/auth/Registration";
+
+import QuizGenerator from "./components/quiz/QuizGenerator";
+import QuizAnswering from "./components/quiz/QuizAnswering";
+import QuizResults from "./components/quiz/QuizResults";
+import ResultsPage from "./pages/ResultsPage";
 
 import { getLessonSummary } from "./components/lesson/summaryService";
 
@@ -18,6 +22,10 @@ function App() {
   const [requestId, setRequestId] = useState(0);
   const [finalizedNotes, setFinalizedNotes] = useState(null);
   const displayedResult = finalizedNotes || result;
+
+  // Quiz Engine State
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [userAnswers, setUserAnswers] = useState({});
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
@@ -34,7 +42,7 @@ function App() {
   useEffect(() => {
     if (!lesson || requestId === 0) {
       return;
-    }
+   }
 
     const controller = new AbortController();
 
@@ -94,10 +102,56 @@ function App() {
   const handleFinalizeNotes = (notes) => {
     setFinalizedNotes(notes);
     console.log("Finalized notes:", notes);
+    setPage("quiz-gen"); // Transition directly to Quiz Generator
+  };
+
+  // K1 / K4: Quiz Generated Callback
+  const handleQuizGenerated = (questions) => {
+    setQuizQuestions(questions);
+    setPage("quiz-answer");
+  };
+
+  // K2 / K3: Quiz Submitted Callback
+  const handleQuizSubmitted = (answers) => {
+    setUserAnswers(answers);
+    setPage("quiz-results");
+  };
+
+  // K: Restart Quiz
+  const handleRetakeQuiz = () => {
+    setUserAnswers({});
+    setPage("quiz-gen");
   };
 
   return (
+  
     <>
+      {/* Temporary navigation for testing */}
+      <div style={{ padding: "12px" }}>
+        <button
+          type="button"
+          onClick={() => setPage("input")}
+        >
+          Lesson Page
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPage("results")}
+        >
+          Results Page
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setPage("quiz-gen")}
+        >
+          Quiz Page
+        </button>
+      </div>
+
+      {page === "results" && <ResultsPage />}
+
       {page === "input" && (
         <LessonInput
           onSubmitLesson={handleLessonSubmit}
@@ -126,6 +180,30 @@ function App() {
           onFinalize={handleFinalizeNotes}
         />
       )}
+
+       {page === "quiz-gen" && (
+         <QuizGenerator
+           finalizedNotes={displayedResult}
+           onQuizGenerated={handleQuizGenerated}
+           onBack={handleBackToSummary}
+         />
+       )}
+
+       {page === "quiz-answer" && (
+         <QuizAnswering
+           questions={quizQuestions}
+           onSubmitQuiz={handleQuizSubmitted}
+         />
+       )}
+
+       {page === "quiz-results" && (
+         <QuizResults
+           questions={quizQuestions}
+           userAnswers={userAnswers}
+           onRetake={handleRetakeQuiz}
+           onBackToNotes={handleBackToSummary}        
+          />
+        )}
     </>
   );
 }
