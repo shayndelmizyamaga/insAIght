@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 
 import LessonInput from "./components/lesson/LessonInput";
@@ -8,41 +9,49 @@ import Registration from "./components/auth/Registration";
 
 import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
-import QuizResults from "./components/quiz/QuizResults";
+
 import ResultsPage from "./pages/ResultsPage";
 
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
-  const [page, setPage] = useState("login");
+  //uses input, temporary fix ni since wala pa backend, if good change "input" to "login" - CJ
+  const [page, setPage] = useState("input");
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [requestId, setRequestId] = useState(0);
   const [finalizedNotes, setFinalizedNotes] = useState(null);
+
   const displayedResult = finalizedNotes || result;
 
-  // Quiz Engine State
+  // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
+
+  // J4: Track targeted weak-topic retakes
+  const [isTargetedRetake, setIsTargetedRetake] = useState(false);
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
     setLesson(submittedLesson);
     setResult(null);
     setFinalizedNotes(null);
+    setQuizQuestions([]);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
     setError("");
     setLoading(true);
     setPage("summary");
     setRequestId((previous) => previous + 1);
   };
 
-  // C2: Generate demo summary
+  // C2: Generate lesson summary
   useEffect(() => {
     if (!lesson || requestId === 0) {
       return;
-   }
+    }
 
     const controller = new AbortController();
 
@@ -57,9 +66,7 @@ function App() {
         if (controller.signal.aborted) return;
 
         setResult(null);
-        setError(
-          err.message || "Something went wrong."
-        );
+        setError(err.message || "Something went wrong.");
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -79,21 +86,21 @@ function App() {
     setRequestId((previous) => previous + 1);
   };
 
-  // Return to C1
+  // Return to lesson input
   const handleBackToInput = () => {
     setPage("input");
     setLoading(false);
     setError("");
   };
 
-  // Open C3
+  // Open editable notes
   const handleEditNotes = () => {
     if (result) {
       setPage("edit");
     }
   };
 
-  // Return to C2
+  // Return to lesson summary
   const handleBackToSummary = () => {
     setPage("summary");
   };
@@ -102,56 +109,46 @@ function App() {
   const handleFinalizeNotes = (notes) => {
     setFinalizedNotes(notes);
     console.log("Finalized notes:", notes);
-    setPage("quiz-gen"); // Transition directly to Quiz Generator
-  };
-
-  // K1 / K4: Quiz Generated Callback
-  const handleQuizGenerated = (questions) => {
-    setQuizQuestions(questions);
-    setPage("quiz-answer");
-  };
-
-  // K2 / K3: Quiz Submitted Callback
-  const handleQuizSubmitted = (answers) => {
-    setUserAnswers(answers);
-    setPage("quiz-results");
-  };
-
-  // K: Restart Quiz
-  const handleRetakeQuiz = () => {
-    setUserAnswers({});
     setPage("quiz-gen");
   };
 
+  // K1: Quiz generated
+  const handleQuizGenerated = (questions) => {
+    setQuizQuestions(questions);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+    setPage("quiz-answer");
+  };
+
+  // K2 / J1 / J2 / J3: Quiz submitted
+  const handleQuizSubmitted = (answers) => {
+    setUserAnswers(answers);
+    setPage("results");
+  };
+
+  // J4: Retake questions belonging to weak topics
+  const handleRetakeQuiz = (weakTopics) => {
+    if (!weakTopics || weakTopics.length === 0) {
+      return;
+    }
+
+    const targetedQuestions = quizQuestions.filter(
+      (question) => weakTopics.includes(question.topic)
+    );
+
+    if (targetedQuestions.length === 0) {
+      return;
+    }
+
+    setQuizQuestions(targetedQuestions);
+    setUserAnswers({});
+    setIsTargetedRetake(true);
+    setPage("quiz-answer");
+  };
+
   return (
-  
     <>
-      {/* Temporary navigation for testing */}
-      <div style={{ padding: "12px" }}>
-        <button
-          type="button"
-          onClick={() => setPage("input")}
-        >
-          Lesson Page
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPage("results")}
-        >
-          Results Page
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setPage("quiz-gen")}
-        >
-          Quiz Page
-        </button>
-      </div>
-
-      {page === "results" && <ResultsPage />}
-
+      {/* C1: Lesson Input */}
       {page === "input" && (
         <LessonInput
           onSubmitLesson={handleLessonSubmit}
@@ -173,6 +170,7 @@ function App() {
         />
       )}
 
+      {/* C3: Editable Notes */}
       {page === "edit" && result && (
         <EditableNotes
           initialNotes={displayedResult}
@@ -181,29 +179,34 @@ function App() {
         />
       )}
 
-       {page === "quiz-gen" && (
-         <QuizGenerator
-           finalizedNotes={displayedResult}
-           onQuizGenerated={handleQuizGenerated}
-           onBack={handleBackToSummary}
-         />
-       )}
+      {/* K1: Quiz Generator */}
+      {page === "quiz-gen" && (
+        <QuizGenerator
+          finalizedNotes={displayedResult}
+          onQuizGenerated={handleQuizGenerated}
+          onBack={handleBackToSummary}
+        />
+      )}
 
-       {page === "quiz-answer" && (
-         <QuizAnswering
-           questions={quizQuestions}
-           onSubmitQuiz={handleQuizSubmitted}
-         />
-       )}
+      {/* K2: Quiz Answering */}
+      {page === "quiz-answer" && (
+        <QuizAnswering
+          key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
+          questions={quizQuestions}
+          onSubmitQuiz={handleQuizSubmitted}
+        />
+      )}
 
-       {page === "quiz-results" && (
-         <QuizResults
-           questions={quizQuestions}
-           userAnswers={userAnswers}
-           onRetake={handleRetakeQuiz}
-           onBackToNotes={handleBackToSummary}        
-          />
-        )}
+      {/* J1 / J2 / J3 / J4: Results Page */}
+      {page === "results" && (
+        <ResultsPage
+          questions={quizQuestions}
+          answers={userAnswers}
+          onRetakeWeak={handleRetakeQuiz}
+          onNewLesson={handleBackToInput}
+          isTargetedRetake={isTargetedRetake}
+        />
+      )}
     </>
   );
 }
