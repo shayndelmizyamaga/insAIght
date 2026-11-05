@@ -139,6 +139,13 @@ function App() {
         >
           Results Page
         </button>
+
+        <button
+          type="button"
+          onClick={() => setPage("quiz-gen")}
+        >
+          Quiz Page
+        </button>
       </div>
 
       {page === "results" && <ResultsPage />}
