@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from "react";
 
+import Dashboard from "./components/dashboard/Dashboard";
+import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
@@ -16,7 +18,13 @@ import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
   //uses input, temporary fix ni since wala pa backend, if good change "input" to "login" - CJ
-  const [page, setPage] = useState("input");
+  const [page, setPage] = useState("dashboard");
+  const [theme, setTheme] = useState(() => localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -146,68 +154,105 @@ function App() {
     setPage("quiz-answer");
   };
 
+
+
   return (
-    <>
-      {/* C1: Lesson Input */}
-      {page === "input" && (
-        <LessonInput
-          onSubmitLesson={handleLessonSubmit}
+    <div style={{ display: "flex", minHeight: "100vh" }}>
+      {page !== "login" && page !== "register" && (
+        <Sidebar
+          page={page}
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+          onNavigate={(destination) => {
+            if (destination === "summary" && !result && !loading) {
+              setPage("input");
+              return;
+            }
+
+            if (destination === "quiz-gen" && !finalizedNotes) {
+              setPage("input");
+              return;
+            }
+
+            if (
+              destination === "results" &&
+              (quizQuestions.length === 0 ||
+                Object.keys(userAnswers).length === 0)
+            ) {
+              setPage("input");
+              return;
+            }
+
+            setPage(destination);
+          }}
         />
       )}
 
-      {page === "login" && <Login onNavigate={setPage} />}
+      <main style={{ flex: 1, minWidth: 0 }}>
+        {page === "dashboard" && <Dashboard />}
 
-      {page === "register" && <Registration onNavigate={setPage} />}
 
-      {page === "summary" && (
-        <LessonSummary
-          result={displayedResult}
-          loading={loading}
-          error={error}
-          onBack={handleBackToInput}
-          onRetry={handleRetry}
-          onEdit={handleEditNotes}
-        />
-      )}
+        {/* C1: Lesson Input */}
+        {page === "input" && (
+          <LessonInput
+            onSubmitLesson={handleLessonSubmit}
+          />
+        )}
 
-      {/* C3: Editable Notes */}
-      {page === "edit" && result && (
-        <EditableNotes
-          initialNotes={displayedResult}
-          onBack={handleBackToSummary}
-          onFinalize={handleFinalizeNotes}
-        />
-      )}
+        {page === "login" && <Login onNavigate={setPage} />}
 
-      {/* K1: Quiz Generator */}
-      {page === "quiz-gen" && (
-        <QuizGenerator
-          finalizedNotes={displayedResult}
-          onQuizGenerated={handleQuizGenerated}
-          onBack={handleBackToSummary}
-        />
-      )}
+        {page === "register" && <Registration onNavigate={setPage} />}
 
-      {/* K2: Quiz Answering */}
-      {page === "quiz-answer" && (
-        <QuizAnswering
-          key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
-          questions={quizQuestions}
-          onSubmitQuiz={handleQuizSubmitted}
-        />
-      )}
+        {page === "summary" && (
+          <LessonSummary
+            result={displayedResult}
+            loading={loading}
+            error={error}
+            onBack={handleBackToInput}
+            onRetry={handleRetry}
+            onEdit={handleEditNotes}
+          />
+        )}
 
-      {/* J1 / J2 / J3 / J4: Results Page */}
-      {page === "results" && (
-        <ResultsPage
-          questions={quizQuestions}
-          answers={userAnswers}
-          onRetakeWeak={handleRetakeQuiz}
-          onNewLesson={handleBackToInput}
-          isTargetedRetake={isTargetedRetake}
-        />
-      )}
-    </>
+        {/* C3: Editable Notes */}
+        {page === "edit" && result && (
+          <EditableNotes
+            initialNotes={displayedResult}
+            onBack={handleBackToSummary}
+            onFinalize={handleFinalizeNotes}
+          />
+        )}
+
+        {/* K1: Quiz Generator */}
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
+          />
+        )}
+
+        {/* K2: Quiz Answering */}
+        {page === "quiz-answer" && (
+          <QuizAnswering
+            key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
+            questions={quizQuestions}
+            onSubmitQuiz={handleQuizSubmitted}
+          />
+        )}
+
+        {/* J1 / J2 / J3 / J4: Results Page */}
+        {page === "results" && (
+          <ResultsPage
+            questions={quizQuestions}
+            answers={userAnswers}
+            onRetakeWeak={handleRetakeQuiz}
+            onNewLesson={handleBackToInput}
+            isTargetedRetake={isTargetedRetake}
+          />
+        )}
+      </main>
+    </div>
   );
 }
 
