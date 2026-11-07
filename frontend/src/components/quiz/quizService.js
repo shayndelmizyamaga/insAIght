@@ -29,7 +29,7 @@ export async function generateQuizFromNotes(finalizedNotes, numQuestions = 5, si
   for (let i = 0; i < count; i++) {
     const template = quizTemplates[i % quizTemplates.length];
     const cycleNum = Math.floor(i / quizTemplates.length) + 1;
-
+    
     generatedQuestions.push({
       id: i + 1,
       topic: cycleNum > 1 ? `${template.topic} ${cycleNum}` : template.topic,
