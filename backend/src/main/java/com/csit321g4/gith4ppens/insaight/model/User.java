@@ -22,8 +22,8 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
-    @Column(nullable = false, name = "password")
-    private String password;
+    @Column(nullable = false, name = "password_hash")
+    private String passwordHash;
 
     @Column(nullable = false)
     private String role = "STUDENT";
@@ -38,7 +38,7 @@ public class User {
     public void setUserId(Integer userId) {
         this.userId = userId;
     }
-    
+
     public String getName() {
         return name;
     }
@@ -55,12 +55,12 @@ public class User {
         this.email = email;
     }
 
-    public String getPassword() {
-        return password;
+    public String getPasswordHash() {
+        return passwordHash;
     }
 
-    public void setPassword(String password) {
-        this.password = password;
+    public void setPasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
     }
 
     public String getRole() {
