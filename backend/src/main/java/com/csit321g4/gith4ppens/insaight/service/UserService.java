@@ -3,7 +3,7 @@ package com.csit321g4.gith4ppens.insaight.service;
 
 import com.csit321g4.gith4ppens.insaight.entity.UserEntity;
 import com.csit321g4.gith4ppens.insaight.repository.UserRepository;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
@@ -12,11 +12,13 @@ import java.util.Optional;
 public class UserService {
 
     private final UserRepository userRepository;
-    private final BCryptPasswordEncoder passwordEncoder =
-            new BCryptPasswordEncoder();
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(
+        UserRepository userRepository,
+        PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     // READ - Get all users
@@ -31,14 +33,23 @@ public class UserService {
 
     // CREATE - Add a new user
     public UserEntity createUser(String name, String email, String password) {
-        if (userRepository.existsByEmail(email)) {
+        if (name == null || name.isBlank() || email == null ||
+                email.isBlank() || password == null || password.isBlank()) {
+            throw new IllegalArgumentException(
+                "Name, email, and password are required");
+        }
+
+        String normalizedName = name.trim();
+        String normalizedEmail = email.trim().toLowerCase(java.util.Locale.ROOT);
+
+        if (userRepository.existsByEmail(normalizedEmail)) {
             throw new IllegalArgumentException(
                 "Email already registered");
         }
 
         UserEntity user = new UserEntity();
-        user.setName(name);
-        user.setEmail(email);
+        user.setName(normalizedName);
+        user.setEmail(normalizedEmail);
         user.setPasswordHash(passwordEncoder.encode(password));
         user.setRole("STUDENT");
 

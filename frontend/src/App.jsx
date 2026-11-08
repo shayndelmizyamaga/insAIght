@@ -8,17 +8,14 @@ import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 import Login from "./components/auth/Login";
 import Registration from "./components/auth/Registration";
-
 import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
-
 import ResultsPage from "./pages/ResultsPage";
-
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
-  //uses input, temporary fix ni since wala pa backend, if good change "input" to "login" - CJ
-  const [page, setPage] = useState("dashboard");
+  const [page, setPage] = useState("login");
+  const [currentUser, setCurrentUser] = useState(null);
   const [theme, setTheme] = useState(() => localStorage.getItem("insAIght-theme") || "light");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
@@ -33,6 +30,16 @@ function App() {
   const [finalizedNotes, setFinalizedNotes] = useState(null);
 
   const displayedResult = finalizedNotes || result;
+
+  const handleLogin = (user) => {
+    setCurrentUser(user);
+    setPage("dashboard");
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    setPage("login");
+  };
 
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
@@ -161,6 +168,8 @@ function App() {
       {page !== "login" && page !== "register" && (
         <Sidebar
           page={page}
+          user={currentUser}
+          onLogout={handleLogout}
           theme={theme}
           onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
           onNavigate={(destination) => {
@@ -189,7 +198,7 @@ function App() {
       )}
 
       <main style={{ flex: 1, minWidth: 0 }}>
-        {page === "dashboard" && <Dashboard />}
+        {page === "dashboard" && <Dashboard user={currentUser} />}
 
 
         {/* C1: Lesson Input */}
@@ -199,7 +208,7 @@ function App() {
           />
         )}
 
-        {page === "login" && <Login onNavigate={setPage} />}
+        {page === "login" && <Login onNavigate={setPage} onLogin={handleLogin} />}
 
         {page === "register" && <Registration onNavigate={setPage} />}
 
