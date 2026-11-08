@@ -35,7 +35,8 @@ Traditional study materials often follow a one-size-fits-all approach, making it
 - Additional AI-powered study assistance
 
 ## Technology Stack
-To be finalized by the development team.
+- Backend: Java 25 LTS, Spring Boot, Maven Wrapper
+- Frontend: React and Vite
 
 ## Development Team
 **Team Name:** Git H4ppens
@@ -43,7 +44,15 @@ To be finalized by the development team.
 Team member names and assigned roles will be added once finalized.
 
 ## Installation and Setup
-Setup instructions will be provided once the initial mobile application structure and technology stack are finalized.
+### Backend
+
+Install a Java 25 JDK and run the backend checks from the `backend` directory:
+
+```shell
+./mvnw clean test
+```
+
+On Windows, use `mvnw.cmd clean test`. The Maven Wrapper downloads and selects the Maven version configured by the project.
 
 ## Project Management
 **Project Management Tool:** ClickUp  
