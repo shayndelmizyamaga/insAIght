@@ -6,3 +6,6 @@ finalizedNotes -> quizService.js -> read quizTemplates.json -> inject questions
 
 # Full AI
 finalizedNotes -> fetch('api/generate-quiz') -> LLM generates JSON -> Returns questions array
+
+# New Changes
+I'm trying to migrate quizTemplates over to the backend. The quizTemplates.json here is a temporary fallback
