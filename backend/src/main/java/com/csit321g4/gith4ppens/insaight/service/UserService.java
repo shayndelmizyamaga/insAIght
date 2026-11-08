@@ -1,11 +1,10 @@
 
 package com.csit321g4.gith4ppens.insaight.service;
 
-import com.csit321g4.gith4ppens.insaight.model.User;
+import com.csit321g4.gith4ppens.insaight.entity.UserEntity;
 import com.csit321g4.gith4ppens.insaight.repository.UserRepository;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
-
 import java.util.List;
 import java.util.Optional;
 
@@ -21,23 +20,23 @@ public class UserService {
     }
 
     // READ - Get all users
-    public List<User> getAllUsers() {
+    public List<UserEntity> getAllUsers() {
         return userRepository.findAll();
     }
 
     // READ - Get user by ID
-    public Optional<User> getUserById(Integer id) {
+    public Optional<UserEntity> getUserById(Integer id) {
         return userRepository.findById(id);
     }
 
     // CREATE - Add a new user
-    public User createUser(String name, String email, String password) {
+    public UserEntity createUser(String name, String email, String password) {
         if (userRepository.existsByEmail(email)) {
             throw new IllegalArgumentException(
                 "Email already registered");
         }
 
-        User user = new User();
+        UserEntity user = new UserEntity();
         user.setName(name);
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(password));
@@ -47,9 +46,15 @@ public class UserService {
     }
 
     // UPDATE - Update user information
-    public Optional<User> updateUser(Integer id, String name) {
+    // UPDATE - Update user information
+    public Optional<UserEntity> updateUser(
+        Integer id,
+        String name,
+        String email) {
+
         return userRepository.findById(id).map(user -> {
             user.setName(name);
+            user.setEmail(email);
             return userRepository.save(user);
         });
     }

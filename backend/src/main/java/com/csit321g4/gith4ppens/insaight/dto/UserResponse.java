@@ -1,7 +1,7 @@
 
 package com.csit321g4.gith4ppens.insaight.dto;
 
-import com.csit321g4.gith4ppens.insaight.model.User;
+import com.csit321g4.gith4ppens.insaight.entity.UserEntity;
 
 public record UserResponse(
         Integer userId,
@@ -9,7 +9,7 @@ public record UserResponse(
         String email,
         String role
 ) {
-    public static UserResponse from(User user) {
+    public static UserResponse from(UserEntity user) {
         return new UserResponse(
                 user.getUserId(),
                 user.getName(),
