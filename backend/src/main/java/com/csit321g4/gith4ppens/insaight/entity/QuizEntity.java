@@ -1,7 +1,5 @@
 package com.csit321g4.gith4ppens.insaight.entity;
 
-import java.time.LocalDateTime;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -14,30 +12,34 @@ import jakarta.persistence.Table;
 public class QuizEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private int quizid;
+
+    private String title;
 
     @Column(columnDefinition = "TEXT")
     private String sourceNotes;
+
     private int questionCount;
 
-    @Column(columnDefinition = "LONGTEXT")
+    @Column(columnDefinition = "TEXT")
     private String questionsJson;
-    private LocalDateTime createdAt;
 
-    public QuizEntity() {
-        this.createdAt = LocalDateTime.now();
-    }
+    public QuizEntity() { }
 
-    public QuizEntity(String sourceNotes, int questionCount, String questionsJson) {
-        this();
+    public QuizEntity(String title, String sourceNotes, int questionCount, String questionsJson) {
+        this.title = title;
         this.sourceNotes = sourceNotes;
         this.questionCount = questionCount;
         this.questionsJson = questionsJson;
     }
 
     // GETTERS
-    public Long getId() {
-        return id;
+    public int getQuizId() {
+        return quizid;
+    }
+
+    public String getTitle() {
+        return title;
     }
 
     public String getSourceNotes() {
@@ -52,11 +54,11 @@ public class QuizEntity {
         return questionsJson;
     }
 
-    public LocalDateTime getCreatedAt() {
-        return createdAt;
+    //SETTERS
+    public void setTitle(String title) {
+        this.title = title;
     }
 
-    //SETTERS
     public void setSourceNotes(String sourceNotes) {
         this.sourceNotes = sourceNotes;
     }
