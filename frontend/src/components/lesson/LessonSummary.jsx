@@ -8,6 +8,7 @@ function LessonSummary({
   onBack,
   onRetry,
   onEdit,
+  backLabel = "Back to Lesson",
 }) {
   return (
     <div className="summary-page">
@@ -18,7 +19,7 @@ function LessonSummary({
             className="summary-back"
             onClick={onBack}
           >
-            ← Back to Lesson
+            ← {backLabel}
           </button>
 
           <h1>Lesson Summary</h1>

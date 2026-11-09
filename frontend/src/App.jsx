@@ -6,6 +6,7 @@ import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
+import MyNotes from "./components/lesson/MyNotes";
 import Login from "./components/auth/Login";
 import Registration from "./components/auth/Registration";
 
@@ -31,6 +32,9 @@ function App() {
   const [error, setError] = useState("");
   const [requestId, setRequestId] = useState(0);
   const [finalizedNotes, setFinalizedNotes] = useState(null);
+  const [summaryOrigin, setSummaryOrigin] = useState("input");
+  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [selectedMaterialId, setSelectedMaterialId] = useState(null);
 
   const displayedResult = finalizedNotes || result;
 
@@ -46,6 +50,7 @@ function App() {
     setLesson(submittedLesson);
     setResult(null);
     setFinalizedNotes(null);
+    setSummaryOrigin("input");
     setQuizQuestions([]);
     setUserAnswers({});
     setIsTargetedRetake(false);
@@ -53,6 +58,8 @@ function App() {
     setLoading(true);
     setPage("summary");
     setRequestId((previous) => previous + 1);
+    setSelectedNoteId(null);
+    setSelectedMaterialId(submittedLesson.materialId);
   };
 
   // C2: Generate lesson summary
@@ -113,12 +120,88 @@ function App() {
     setPage("summary");
   };
 
-  // C3: Finalize notes
-  const handleFinalizeNotes = (notes) => {
-    setFinalizedNotes(notes);
-    console.log("Finalized notes:", notes);
-    setPage("quiz-gen");
+  
+  const handleOpenNote = (note, material) => {
+    const keyPoints = note.keyPoints || "";
+
+    setResult({
+      title: material?.title || "Untitled Lesson",
+      summary: note.summary,
+      keyPoints: keyPoints
+        .split(/\r?\n/)
+        .map((point) => point.trim())
+        .filter(Boolean),
+      isDemo: false,
+    });
+
+    setFinalizedNotes(null);
+    setError("");
+    setLoading(false);
+    setSummaryOrigin("notes");
+    setPage("summary");
+    setSelectedNoteId(note.noteId);
+    setSelectedMaterialId(note.materialId);
   };
+
+
+  // C3: Finalize notes
+
+
+  // C3: Save or finalize notes
+  const handleSaveNotes = async (notes, action = "quiz") => {
+    if (!selectedMaterialId) {
+      console.error("No Material ID found.");
+      return false;
+    }
+
+    try {
+      const isExistingNote = selectedNoteId !== null;
+
+      const noteData = {
+        materialId: selectedMaterialId,
+        summary: notes.summary,
+        keyPoints: notes.keyPoints.join("\n"),
+        isFinalized: true,
+      };
+
+      const url = isExistingNote
+        ? `http://localhost:8080/note/api/putNote?id=${selectedNoteId}`
+        : "http://localhost:8080/note/api/postNewNote";
+
+      const response = await fetch(url, {
+        method: isExistingNote ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(noteData),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save notes.");
+      }
+
+      const savedNote = await response.json();
+      console.log("Saved note:", savedNote);
+
+      setSelectedNoteId(savedNote.noteId);
+
+      if (action === "save") {
+        setFinalizedNotes(null);
+        setPage("notes");
+      } else {
+        setFinalizedNotes(notes);
+        setPage("quiz-gen");
+      }
+
+      return true;
+
+    } catch (err) {
+      console.error("Note saving error:", err);
+      return false;
+    }
+  };
+
+
 
   // K1: Quiz generated
   const handleQuizGenerated = (questions) => {
@@ -160,12 +243,12 @@ function App() {
     <div style={{ display: "flex", minHeight: "100vh" }}>
       {page !== "login" && page !== "register" && (
         <Sidebar
-          page={page}
+          page={page === "notes" ? "summary" : page}
           theme={theme}
           onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
           onNavigate={(destination) => {
-            if (destination === "summary" && !result && !loading) {
-              setPage("input");
+            if (destination === "summary") {
+              setPage("notes");
               return;
             }
 
@@ -191,6 +274,10 @@ function App() {
       <main style={{ flex: 1, minWidth: 0 }}>
         {page === "dashboard" && <Dashboard />}
 
+        {page === "notes" && (
+          <MyNotes onOpenNote={handleOpenNote} />
+        )}
+
 
         {/* C1: Lesson Input */}
         {page === "input" && (
@@ -208,9 +295,18 @@ function App() {
             result={displayedResult}
             loading={loading}
             error={error}
-            onBack={handleBackToInput}
+            onBack={
+              summaryOrigin === "notes"
+                ? () => setPage("notes")
+                : handleBackToInput
+            }
             onRetry={handleRetry}
             onEdit={handleEditNotes}
+            backLabel={
+              summaryOrigin === "notes"
+                ? "Back to My Notes"
+                : "Back to Lesson"
+            }
           />
         )}
 
@@ -218,8 +314,10 @@ function App() {
         {page === "edit" && result && (
           <EditableNotes
             initialNotes={displayedResult}
+            isExistingNote={selectedNoteId !== null}
             onBack={handleBackToSummary}
-            onFinalize={handleFinalizeNotes}
+            onSave={(notes) => handleSaveNotes(notes, "save")}
+            onFinalize={(notes) => handleSaveNotes(notes, "quiz")}
           />
         )}
 

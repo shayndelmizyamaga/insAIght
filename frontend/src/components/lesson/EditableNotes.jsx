@@ -2,7 +2,13 @@
 import { useState } from "react";
 import "./editableNotes.css";
 
-function EditableNotes({ initialNotes, onBack, onFinalize }) {
+function EditableNotes({
+  initialNotes,
+  isExistingNote = false,
+  onBack,
+  onSave,
+  onFinalize,
+}) {
   const [summary, setSummary] = useState(
     initialNotes.summary || ""
   );
@@ -12,10 +18,9 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
   );
 
   const [error, setError] = useState("");
-  const [finalized, setFinalized] = useState(
-    Boolean(initialNotes.finalized)
-  );
+  const [isSaving, setIsSaving] = useState(false);
 
+  // Edit individual key points
   const handlePointChange = (index, value) => {
     setKeyPoints((previous) =>
       previous.map((point, i) =>
@@ -25,11 +30,13 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
     setError("");
   };
 
+  // Add another key point
   const handleAddPoint = () => {
     setKeyPoints((previous) => [...previous, ""]);
     setError("");
   };
 
+  // Remove a key point
   const handleRemovePoint = (index) => {
     setKeyPoints((previous) =>
       previous.filter((_, i) => i !== index)
@@ -37,23 +44,25 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
     setError("");
   };
 
-  const handleFinalize = () => {
+  // Prepare and validate notes
+  const prepareNotes = () => {
     const cleanedSummary = summary.trim();
+
     const cleanedPoints = keyPoints
       .map((point) => point.trim())
       .filter(Boolean);
 
     if (!cleanedSummary) {
-      setError("Please provide a summary before finalizing.");
-      return;
+      setError("Please provide a summary before saving.");
+      return null;
     }
 
     if (cleanedPoints.length === 0) {
       setError("Please provide at least one key point.");
-      return;
+      return null;
     }
 
-    const notes = {
+    return {
       title: initialNotes.title,
       summary: cleanedSummary,
       keyPoints: cleanedPoints,
@@ -61,10 +70,50 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
       finalized: true,
       finalizedAt: new Date().toISOString(),
     };
+  };
+
+  // Save changes without generating a quiz
+  const handleSave = async () => {
+    const notes = prepareNotes();
+    if (!notes) return;
 
     setError("");
-    setFinalized(true);
-    onFinalize(notes);
+    setIsSaving(true);
+
+    try {
+      const success = await onSave(notes);
+
+      if (!success) {
+        setError("Unable to save notes. Please try again.");
+      }
+    } catch (err) {
+      console.error("Save notes error:", err);
+      setError("Unable to save notes. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Finalize and proceed to Quiz Generator
+  const handleFinalize = async () => {
+    const notes = prepareNotes();
+    if (!notes) return;
+
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const success = await onFinalize(notes);
+
+      if (!success) {
+        setError("Unable to finalize notes. Please try again.");
+      }
+    } catch (err) {
+      console.error("Finalize notes error:", err);
+      setError("Unable to finalize notes. Please try again.");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -75,6 +124,7 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
             type="button"
             className="notes-back"
             onClick={onBack}
+            disabled={isSaving}
           >
             ← Back to Summary
           </button>
@@ -82,7 +132,7 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
           <h1>Edit Your Notes</h1>
           <p>
             Review and refine your lesson summary
-            before finalizing it.
+            before saving or generating a quiz.
           </p>
         </div>
 
@@ -119,7 +169,7 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
                 setError("");
               }}
               rows={9}
-              disabled={finalized}
+              disabled={isSaving}
               aria-label="Edit lesson summary"
             />
 
@@ -148,11 +198,11 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
                       handlePointChange(index, e.target.value)
                     }
                     rows={2}
-                    disabled={finalized}
+                    disabled={isSaving}
                     aria-label={`Key point ${index + 1}`}
                   />
 
-                  {!finalized && (
+                  {!isSaving && (
                     <button
                       type="button"
                       className="notes-remove"
@@ -166,7 +216,7 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
               ))}
             </div>
 
-            {!finalized && (
+            {!isSaving && (
               <button
                 type="button"
                 className="notes-add"
@@ -183,28 +233,36 @@ function EditableNotes({ initialNotes, onBack, onFinalize }) {
             </p>
           )}
 
-          {finalized && (
-            <p className="notes-success" role="status">
-              Your notes have been finalized successfully!
-            </p>
-          )}
-
           <div className="notes-actions">
             <button
               type="button"
               className="notes-cancel"
               onClick={onBack}
+              disabled={isSaving}
             >
               Back to Summary
             </button>
+
+            {isExistingNote && (
+              <button
+                type="button"
+                className="notes-cancel"
+                onClick={handleSave}
+                disabled={isSaving}
+              >
+                {isSaving ? "Saving..." : "Save Notes"}
+              </button>
+            )}
 
             <button
               type="button"
               className="notes-finalize"
               onClick={handleFinalize}
-              disabled={finalized}
+              disabled={isSaving}
             >
-              {finalized ? "Finalized ✓" : "Finalize Notes"}
+              {isSaving
+                ? "Saving..."
+                : "Finalize & Generate Quiz →"}
             </button>
           </div>
         </div>
