@@ -172,8 +172,8 @@ function App() {
       };
 
       const url = isExistingNote
-        ? `http://localhost:8080/note/api/putNote?id=${selectedNoteId}`
-        : "http://localhost:8080/note/api/postNewNote";
+        ? `/note/api/putNote?id=${selectedNoteId}`
+        : "/note/api/postNewNote";
 
       const response = await fetch(url, {
         method: isExistingNote ? "PUT" : "POST",
@@ -281,7 +281,14 @@ function App() {
       )}
 
       <main style={{ flex: 1, minWidth: 0 }}>
-        {page === "dashboard" && <Dashboard user={currentUser} />}
+
+        {page === "dashboard" && (
+          <Dashboard
+            user={currentUser}
+            onStartStudying={() => setPage("input")}
+          />
+        )}
+
 
         {page === "notes" && (
           <MyNotes onOpenNote={handleOpenNote} />

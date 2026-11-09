@@ -13,7 +13,6 @@ import com.csit321g4.gith4ppens.insaight.service.MaterialService;
 
 @RestController
 @RequestMapping("/material/api")
-@CrossOrigin(origins = "http://localhost:5173")
 public class MaterialController {
 
     @Autowired
