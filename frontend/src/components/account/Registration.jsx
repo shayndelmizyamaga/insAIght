@@ -1,12 +1,13 @@
-
 import { useState } from "react";
-import "./auth.css";
+import "./account.css";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function Login({ onNavigate, onLogin }) {
+function Registration({ onNavigate }) {
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
@@ -16,8 +17,8 @@ function Login({ onNavigate, onLogin }) {
     setError("");
     setMessage("");
 
-    if (!email.trim() || !password) {
-      setError("Please enter your email and password.");
+    if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
+      setError("Please fill in all fields.");
       return;
     }
 
@@ -26,71 +27,95 @@ function Login({ onNavigate, onLogin }) {
       return;
     }
 
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await fetch("/api/auth/register", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         credentials: "include",
         body: JSON.stringify({
+          name: fullName.trim(),
           email: email.trim(),
-          password,
+          password: password,
         }),
       });
 
       const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data?.error || `Login failed (HTTP ${response.status}).`);
+        throw new Error(data?.error || `Registration failed (HTTP ${response.status}).`);
       }
 
+      setMessage("Registration successful! You can now log in.");
+
+      setFullName("");
+      setEmail("");
       setPassword("");
-      onLogin({
-        name: data?.name || "Student",
-        email: data?.email || email.trim(),
-      });
+      setConfirmPassword("");
+
     } catch (err) {
       setError(err instanceof TypeError
         ? "Unable to reach the server. Check that the backend is running and try again."
-        : err.message || "Login failed. Please try again.");
+        : err.message || "Registration failed. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
+  const update = (setter) => (event) => {
+    setter(event.target.value);
+    setError("");
+    setMessage("");
+  };
+
   return (
     <main className="auth-page">
       <section className="auth-panel">
-        <h1>Login</h1>
+        <h1>Registration</h1>
 
         <form onSubmit={handleSubmit} noValidate>
-          <label htmlFor="login-email">Email</label>
+          <label htmlFor="register-name">Full name</label>
           <input
-            id="login-email"
+            id="register-name"
+            type="text"
+            autoComplete="name"
+            value={fullName}
+            onChange={update(setFullName)}
+          />
+
+          <label htmlFor="register-email">Email</label>
+          <input
+            id="register-email"
             type="email"
             autoComplete="email"
             value={email}
-            onChange={(event) => {
-              setEmail(event.target.value);
-              setError("");
-              setMessage("");
-            }}
+            onChange={update(setEmail)}
           />
 
-          <label htmlFor="login-password">Password</label>
+          <label htmlFor="register-password">Password</label>
           <input
-            id="login-password"
+            id="register-password"
             type="password"
-            autoComplete="current-password"
+            autoComplete="new-password"
             value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-              setError("");
-              setMessage("");
-            }}
+            onChange={update(setPassword)}
+          />
+
+          <label htmlFor="confirm-password">Confirm password</label>
+          <input
+            id="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={update(setConfirmPassword)}
           />
 
           {error && (
@@ -106,18 +131,18 @@ function Login({ onNavigate, onLogin }) {
           )}
 
           <button type="submit" disabled={loading}>
-            {loading ? "Logging in..." : "Login"}
+            {loading ? "Registering..." : "Register"}
           </button>
         </form>
 
         <p>
-          Don’t have an account?{" "}
+          Already have an account?{" "}
           <button
             className="auth-link"
             type="button"
-            onClick={() => onNavigate("register")}
+            onClick={() => onNavigate("login")}
           >
-            Register
+            Login
           </button>
         </p>
       </section>
@@ -138,4 +163,4 @@ async function readResponse(response) {
   }
 }
 
-export default Login;
+export default Registration;

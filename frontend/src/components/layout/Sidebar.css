@@ -202,6 +202,27 @@
   padding: 18px 0 0;
 }
 
+
+/* Remove default button styling from profile section */
+.ins-sidebar-bottom {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ins-sidebar-bottom:hover {
+  background: transparent;
+}
+
+
 /* ===== Responsive ===== */
 
 @media (max-width: 768px) {
