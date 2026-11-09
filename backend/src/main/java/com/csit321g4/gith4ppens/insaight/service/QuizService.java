@@ -99,13 +99,13 @@ public class QuizService {
         return quizRepo.findAll();
     }
 
-    public QuizEntity getQuizById(Long id) {
+    public QuizEntity getQuizById(int id) {
         return quizRepo.findById(id).orElse(null);
     }
 
     // Update
     @SuppressWarnings ("finally")
-    public QuizEntity putQuiz(Long id, QuizEntity newQuizDetails) {
+    public QuizEntity putQuiz(int id, QuizEntity newQuizDetails) {
         QuizEntity quiz = new QuizEntity();
         try {
             quiz = quizRepo.findById(id).get();
@@ -120,7 +120,7 @@ public class QuizService {
     }
 
     // Delete
-    public String deleteQuiz(Long id) {
+    public String deleteQuiz(int id) {
         String msg = "";
         if (quizRepo.existsById(id)) {
             quizRepo.deleteById(id);
