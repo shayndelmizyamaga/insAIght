@@ -16,10 +16,10 @@ function MyNotes({ onOpenNote }) {
       try {
         const [notesResponse, materialsResponse] =
           await Promise.all([
-            fetch("http://localhost:8080/note/api/getAllNotes", {
+            fetch("/note/api/getAllNotes", {
               signal: controller.signal,
             }),
-            fetch("http://localhost:8080/material/api/getAllMaterials", {
+            fetch("/material/api/getAllMaterials", {
               signal: controller.signal,
             }),
           ]);
@@ -72,7 +72,7 @@ function MyNotes({ onOpenNote }) {
 
     try {
       const response = await fetch(
-        `http://localhost:8080/note/api/deleteNote/${noteId}`,
+        `note/api/deleteNote/${noteId}`,
         {
           method: "DELETE",
         }

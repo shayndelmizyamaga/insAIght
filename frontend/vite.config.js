@@ -1,3 +1,4 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
@@ -9,6 +10,15 @@ export default defineConfig({
         target: "http://localhost:8080",
         changeOrigin: true,
       },
+      "/material": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      "/note": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
     },
   },
 });
+

@@ -13,7 +13,6 @@ import com.csit321g4.gith4ppens.insaight.service.NoteService;
 
 @RestController
 @RequestMapping("/note/api")
-@CrossOrigin(origins = "http://localhost:5173")
 public class NoteController {
 
     @Autowired

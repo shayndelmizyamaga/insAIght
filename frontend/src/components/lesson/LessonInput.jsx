@@ -27,7 +27,7 @@ function LessonInput({ onSubmitLesson }) {
     const loadMaterials = async () => {
       try {
         const response = await fetch(
-          "http://localhost:8080/material/api/getAllMaterials",
+          "/material/api/getAllMaterials",
           { signal: controller.signal }
         );
 
@@ -76,7 +76,7 @@ function LessonInput({ onSubmitLesson }) {
 
     try {
       const response = await fetch(
-        `http://localhost:8080/material/api/putMaterial?id=${materialId}`,
+        `/material/api/putMaterial?id=${materialId}`,
         {
           method: "PUT",
           headers: {
@@ -129,7 +129,7 @@ function LessonInput({ onSubmitLesson }) {
 
     try {
       const response = await fetch(
-        `http://localhost:8080/material/api/deleteMaterial/${materialId}`,
+        `/material/api/deleteMaterial/${materialId}`,
         {
           method: "DELETE",
         }
@@ -190,7 +190,7 @@ function LessonInput({ onSubmitLesson }) {
 
     try {
       const response = await fetch(
-        "http://localhost:8080/material/api/postNewMaterial",
+        "/material/api/postNewMaterial",
         {
           method: "POST",
           headers: {
