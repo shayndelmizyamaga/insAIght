@@ -40,6 +40,42 @@
   color: var(--text-primary);
 }
 
+
+/* ===== Start Studying Button ===== */
+
+.dashboard-start-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-shrink: 0;
+  padding: 13px 22px;
+  border: none;
+  border-radius: 14px;
+  background: #96a470;
+  color: #302012;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.2s, background 0.2s;
+}
+
+.dashboard-start-btn span {
+  font-size: 23px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.dashboard-start-btn:hover {
+  background: #aab98a;
+  transform: translateY(-2px);
+}
+
+.dashboard-start-btn:active {
+  transform: translateY(0);
+}
+
 .dashboard-header-icons {
   display: flex;
   align-items: center;
@@ -494,6 +530,15 @@
   .dashboard-header-icons {
     gap: 10px;
     font-size: 20px;
+  }
+  
+  .dashboard-header {
+  align-items: flex-start;
+  flex-direction: column;
+  }
+
+  .dashboard-start-btn {
+    width: 100%;
   }
 
   .dashboard-overview,

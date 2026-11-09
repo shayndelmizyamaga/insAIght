@@ -13,6 +13,8 @@ const menuItems = [
 
 function Sidebar({
   page,
+  user,
+  onLogout,
   onNavigate,
   theme = "light",
   onToggleTheme,
@@ -97,15 +99,27 @@ function Sidebar({
         </button>
 
         <div className="ins-sidebar-bottom">
-          <div className="ins-sidebar-avatar">S</div>
+          <div className="ins-sidebar-avatar">
+            {(user?.name || "S").charAt(0).toUpperCase()}
+          </div>
 
           {expanded && (
             <div>
-              <strong>Student</strong>
-              <small>My Account</small>
+              <strong>{user?.name || "Student"}</strong>
+              <small>{user?.email || "My Account"}</small>
             </div>
           )}
         </div>
+
+        <button
+          type="button"
+          className="ins-theme-toggle"
+          onClick={onLogout}
+          title="Log out"
+        >
+          <span className="ins-sidebar-icon">↪</span>
+          {expanded && <span>Log out</span>}
+        </button>
       </div>
     </aside>
   );

@@ -21,18 +21,27 @@ const weakTopics = [
   "Core Lesson Concept",
   "Practical Application",
 ];
-
-function Dashboard() {
+function Dashboard({ user, onStartStudying }) {
   return (
     <main className="dashboard">
       {/* ===== Welcome Header ===== */}
+     
       <header className="dashboard-header">
         <div className="dashboard-welcome">
-          <h1>Hi, User!</h1>
+          <h1>Hi, {user?.name || "User"}!</h1>
           <p>Let's take a look at your notes today</p>
         </div>
 
+        <button
+          type="button"
+          className="dashboard-start-btn"
+          onClick={onStartStudying}
+        >
+          <span aria-hidden="true">+</span>
+          Start Studying
+        </button>
       </header>
+
 
       {/* ===== Top Row ===== */}
       <div className="dashboard-top-grid">

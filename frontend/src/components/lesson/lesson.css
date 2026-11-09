@@ -166,3 +166,172 @@
     width: 100%;
   }
 }
+
+
+/* ===== My Materials Edit Styling ===== */
+
+.material-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+  margin: 12px 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+}
+
+.material-edit-input,
+.material-edit-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.material-edit-input {
+  min-height: 48px;
+}
+
+.material-edit-textarea {
+  min-height: 140px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.material-edit-input:focus,
+.material-edit-textarea:focus {
+  outline: 2px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.material-save-btn,
+.material-cancel-btn {
+  padding: 12px 20px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.material-save-btn {
+  background: var(--accent);
+  color: #302012;
+  border: none;
+}
+
+.material-save-btn:hover {
+  background: #849461;
+}
+
+.material-cancel-btn {
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.material-cancel-btn:hover {
+  background: var(--bg-primary);
+}
+
+.material-save-btn:disabled,
+.material-cancel-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Style the Edit button in the material list */
+
+.material-edit-btn {
+  margin-top: 12px;
+  padding: 10px 18px;
+  background: transparent;
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.material-edit-btn:hover {
+  background: var(--accent);
+  color: #302012;
+}
+
+@media (max-width: 600px) {
+  .material-edit-form {
+    padding: 14px;
+  }
+
+  .material-save-btn,
+  .material-cancel-btn {
+    width: 100%;
+  }
+}
+.material-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.material-edit-form label {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+
+/* ===== Material Delete Button ===== */
+
+.material-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.material-actions .material-edit-btn {
+  margin-top: 0;
+}
+
+.material-delete-btn {
+  padding: 10px 18px;
+  background: #fff7f6;
+  color: #b4524c;
+  border: 1px solid #e6c9c7;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.material-delete-btn:hover {
+  background: #fce8e6;
+}
+
+.material-delete-btn:disabled,
+.material-edit-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+[data-theme="dark"] .material-delete-btn {
+  background: #3b2928;
+  color: #f0a5a0;
+  border-color: #734744;
+}
+
+[data-theme="dark"] .material-delete-btn:hover {
+  background: #50312f;
+}
