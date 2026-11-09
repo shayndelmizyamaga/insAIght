@@ -37,14 +37,47 @@ function App() {
   const [selectedMaterialId, setSelectedMaterialId] = useState(null);
 
   const displayedResult = finalizedNotes || result;
-
+  
   const handleLogin = (user) => {
     setCurrentUser(user);
     setPage("dashboard");
   };
 
+  useEffect(() => {
+    if (
+      !currentUser &&
+      page !== "login" &&
+      page !== "register"
+    ) {
+      setPage("login");
+    }
+  }, [currentUser, page]);
+
   const handleLogout = () => {
+    // Clear logged-in user
     setCurrentUser(null);
+  
+    // Clear lesson and summary
+    setLesson(null);
+    setResult(null);
+    setFinalizedNotes(null);
+  
+    // Clear loading and errors
+    setLoading(false);
+    setError("");
+    setRequestId(0);
+  
+    // Reset notes selection
+    setSummaryOrigin("input");
+    setSelectedNoteId(null);
+    setSelectedMaterialId(null);
+  
+    // Clear quiz data
+    setQuizQuestions([]);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+  
+    // Redirect to Login
     setPage("login");
   };
 
