@@ -18,6 +18,7 @@ function Sidebar({
   onNavigate,
   theme = "light",
   onToggleTheme,
+  onEditProfile,
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -97,19 +98,24 @@ function Sidebar({
             </span>
           )}
         </button>
+        
+        <button
+            type="button"
+            classname="ins-sidebar-bottom"
+            onClick={onEditProfile}
+            title="Edit Profile"
+          >
+            <span className="ins-sidebar-avatar">
+              {(user?.name || "S").charAt(0).toUpperCase()}
+            </span>
 
-        <div className="ins-sidebar-bottom">
-          <div className="ins-sidebar-avatar">
-            {(user?.name || "S").charAt(0).toUpperCase()}
-          </div>
-
-          {expanded && (
-            <div>
-              <strong>{user?.name || "Student"}</strong>
-              <small>{user?.email || "My Account"}</small>
-            </div>
-          )}
-        </div>
+            {expanded && (
+              <span>
+                <strong>{user?.name || "Student"}</strong>
+                <small>{user?.email || "My Account"}</small>
+              </span>
+            )}
+        </button>
 
         <button
           type="button"

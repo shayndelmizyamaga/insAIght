@@ -1,14 +1,17 @@
 
 import { useEffect, useState } from "react";
 
+import Login from "./components/account/Login";
+import Registration from "./components/account/Registration";
+import EditProfile from "./components/account/EditProfile";
+
 import Dashboard from "./components/dashboard/Dashboard";
 import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 import MyNotes from "./components/lesson/MyNotes";
-import Login from "./components/auth/Login";
-import Registration from "./components/auth/Registration";
+
 import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
@@ -44,6 +47,21 @@ function App() {
     setCurrentUser(null);
     setPage("login");
   };
+
+  
+  // FRONTEND DEMO ONLY - No backend connection
+  const handleSaveProfile = async (updatedProfile) => {
+    setCurrentUser((previous) => ({
+      ...previous,
+      ...updatedProfile,
+    }));
+  };
+
+    // FRONTEND DEMO ONLY - No password is saved
+  const handleChangePassword = async () => {
+    // Demo only: pretend the request completed.
+  };
+
 
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
@@ -253,6 +271,7 @@ function App() {
           page={page === "notes" ? "summary" : page}
           user={currentUser}
           onLogout={handleLogout}
+          onEditProfile={() => setPage("profile")}
           theme={theme}
           onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
           onNavigate={(destination) => {
@@ -286,6 +305,14 @@ function App() {
           <Dashboard
             user={currentUser}
             onStartStudying={() => setPage("input")}
+          />
+        )}
+
+        {page === "profile" && (
+          <EditProfile
+            user={currentUser}
+            onSaveProfile={handleSaveProfile}
+            onChangePassword={handleChangePassword}
           />
         )}
 

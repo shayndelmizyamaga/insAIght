@@ -1,0 +1,138 @@
+
+.edit-profile {
+  min-height: 100vh;
+  padding: 48px 38px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: "Poppins", sans-serif;
+}
+
+.edit-profile-header {
+  margin-bottom: 30px;
+}
+
+.edit-profile-header h1 {
+  font-size: 36px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+
+.edit-profile-header p {
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.edit-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 600px;
+  padding: 35px;
+  border-radius: 25px;
+  background: var(--bg-card);
+}
+
+.edit-profile-form label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.edit-profile-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.edit-profile-form input:focus {
+  outline: 2px solid #96a470;
+}
+
+.edit-profile-form button {
+  align-self: flex-end;
+  margin-top: 15px;
+  padding: 13px 24px;
+  border: none;
+  border-radius: 12px;
+  background: #96a470;
+  color: #302012;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.edit-profile-form button:hover {
+  background: #aab98a;
+}
+
+.edit-profile-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.edit-profile-form p[role="alert"] {
+  color: #dc5555;
+}
+
+.edit-profile-form p[role="status"] {
+  color: #96a470;
+}
+
+
+/* ===== Change Password Section ===== */
+
+.password-form {
+  margin-top: 24px;
+}
+
+.edit-profile-form .show-password-label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-top: 5px;
+  cursor: pointer;
+}
+
+.edit-profile-form .show-password-label input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  accent-color: #96a470;
+  cursor: pointer;
+}
+
+.password-form input:not([type="checkbox"]) {
+  width: 100%;
+}
+
+/* Consistent spacing */
+.edit-profile-form h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+
+@media (max-width: 600px) {
+  .edit-profile {
+    padding: 24px 14px;
+  }
+
+  .edit-profile-form {
+    padding: 22px;
+  }
+
+  .edit-profile-header h1 {
+    font-size: 28px;
+  }
+}
