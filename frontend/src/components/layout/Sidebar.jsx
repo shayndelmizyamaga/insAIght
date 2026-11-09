@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import insightLogo from "../../assets/insAIght-logo.png";
 import "./Sidebar.css";
 
@@ -111,6 +111,7 @@ function Sidebar({
           )}
         </div>
 
+        {/* ===== Logout ===== */}
         <button
           type="button"
           className="ins-theme-toggle"

@@ -16,11 +16,13 @@ function Login({ onNavigate, onLogin }) {
     setError("");
     setMessage("");
 
+    // Check if email and password are provided
     if (!email.trim() || !password) {
       setError("Please enter your email and password.");
       return;
     }
 
+    // Validate email format
     if (!EMAIL_PATTERN.test(email.trim())) {
       setError("Please enter a valid email address.");
       return;
@@ -44,18 +46,25 @@ function Login({ onNavigate, onLogin }) {
       const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data?.error || `Login failed (HTTP ${response.status}).`);
+        throw new Error(
+          data?.error || `Login failed (HTTP ${response.status}).`
+        );
       }
 
+      // Clear password after successful login
       setPassword("");
+
       onLogin({
         name: data?.name || "Student",
         email: data?.email || email.trim(),
       });
+
     } catch (err) {
-      setError(err instanceof TypeError
-        ? "Unable to reach the server. Check that the backend is running and try again."
-        : err.message || "Login failed. Please try again.");
+      setError(
+        err instanceof TypeError
+          ? "Unable to reach the server. Check that the backend is running and try again."
+          : err.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -67,7 +76,12 @@ function Login({ onNavigate, onLogin }) {
         <h1>Login</h1>
 
         <form onSubmit={handleSubmit} noValidate>
-          <label htmlFor="login-email">Email</label>
+
+          {/* Email Address */}
+          <label htmlFor="login-email">
+            Email
+          </label>
+
           <input
             id="login-email"
             type="email"
@@ -80,7 +94,11 @@ function Login({ onNavigate, onLogin }) {
             }}
           />
 
-          <label htmlFor="login-password">Password</label>
+          {/* Password */}
+          <label htmlFor="login-password">
+            Password
+          </label>
+
           <input
             id="login-password"
             type="password"
@@ -93,25 +111,41 @@ function Login({ onNavigate, onLogin }) {
             }}
           />
 
+          {/* Forgot Password Navigation */}
+          <div className="auth-forgot-password">
+            <button
+              className="auth-link"
+              type="button"
+              onClick={() => onNavigate("forgot-password")}
+            >
+              Forgot password?
+            </button>
+          </div>
+
+          {/* Error Message */}
           {error && (
             <p className="auth-error" role="alert">
               {error}
             </p>
           )}
 
+          {/* Success Message */}
           {message && (
             <p className="auth-message" role="status">
               {message}
             </p>
           )}
 
+          {/* Login Button */}
           <button type="submit" disabled={loading}>
             {loading ? "Logging in..." : "Login"}
           </button>
+
         </form>
 
+        {/* Register Navigation */}
         <p>
-          Don’t have an account?{" "}
+          Don't have an account?{" "}
           <button
             className="auth-link"
             type="button"
@@ -120,14 +154,21 @@ function Login({ onNavigate, onLogin }) {
             Register
           </button>
         </p>
+
       </section>
     </main>
   );
 }
 
+// Read JSON response safely
 async function readResponse(response) {
-  const contentType = response.headers.get("content-type") || "";
-  if (!contentType.includes("application/json") && !contentType.includes("+json")) {
+  const contentType =
+    response.headers.get("content-type") || "";
+
+  if (
+    !contentType.includes("application/json") &&
+    !contentType.includes("+json")
+  ) {
     return null;
   }
 
