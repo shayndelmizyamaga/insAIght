@@ -1,5 +1,3 @@
-
-import React from "react";
 import "./Dashboard.css";
 
 const quizScores = [75, 60, 100, 40, 85];

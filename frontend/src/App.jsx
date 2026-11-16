@@ -1,9 +1,11 @@
-
 import { useEffect, useState } from "react";
 
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
 import EditProfile from "./components/account/EditProfile";
+import ForgotPassword from "./components/auth/ForgotPassword";
+import ResetPassword from "./components/auth/ResetPassword";
+
 
 import Dashboard from "./components/dashboard/Dashboard";
 import Sidebar from "./components/layout/Sidebar";
@@ -18,13 +20,45 @@ import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
 
 function App() {
-  const [page, setPage] = useState("login");
+  // Detect password reset links
+  const [page, setPage] = useState(() =>
+    window.location.pathname === "/reset-password"
+      ? "reset-password"
+      : "login"
+  );
   const [currentUser, setCurrentUser] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem("insAIght-theme") || "light");
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("insAIght-theme") || "light");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("insAIght-theme", theme);
   }, [theme]);
+
+   // Handle browser navigation for reset links
+  useEffect(() => {
+    const handlePopState = () => {
+      setPage(
+        window.location.pathname === "/reset-password"
+          ? "reset-password"
+          : "login"
+      );
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  // Navigate between authentication pages
+  const handleAuthNavigate = (destination) => {
+    if (window.location.pathname === "/reset-password") {
+      window.history.pushState({}, "", "/");
+    }
+
+    setPage(destination);
+  };
 
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
@@ -295,18 +329,25 @@ function App() {
     setPage("quiz-answer");
   };
 
-
+  // Pages that should not display the Sidebar
+  const authPages = [
+    "login",
+    "register",
+    "forgot-password",
+    "reset-password",
+  ];
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
-      {page !== "login" && page !== "register" && (
+      {!authPages.includes(page) (
         <Sidebar
           page={page === "notes" ? "summary" : page}
           user={currentUser}
           onLogout={handleLogout}
           onEditProfile={() => setPage("profile")}
           theme={theme}
-          onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+          onToggleTheme={() => 
+            setTheme(theme === "light" ? "dark" : "light")}
           onNavigate={(destination) => {
             if (destination === "summary") {
               setPage("notes");
@@ -362,9 +403,26 @@ function App() {
           />
         )}
 
-        {page === "login" && <Login onNavigate={setPage} onLogin={handleLogin} />}
+        {page === "login" && (
+          <Login
+            onNavigate={handleAuthNavigate}
+            onLogin={handleLogin}
+          />
+        )}
 
-        {page === "register" && <Registration onNavigate={setPage} />}
+        {/* Registration */}
+        {page === "register" && (
+          <Registration onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "forgot-password" && (
+          <ForgotPassword onNavigate={handleAuthNavigate} />
+        )}
+
+                {/* Reset Password */}
+        {page === "reset-password" && (
+          <ResetPassword onNavigate={handleAuthNavigate} />
+        )}
 
         {page === "summary" && (
           <LessonSummary

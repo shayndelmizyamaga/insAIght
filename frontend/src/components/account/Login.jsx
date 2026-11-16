@@ -44,7 +44,9 @@ function Login({ onNavigate, onLogin }) {
       const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data?.error || `Login failed (HTTP ${response.status}).`);
+        throw new Error(
+          data?.error || `Login failed (HTTP ${response.status}).`
+        );
       }
 
       setPassword("");
@@ -53,9 +55,11 @@ function Login({ onNavigate, onLogin }) {
         email: data?.email || email.trim(),
       });
     } catch (err) {
-      setError(err instanceof TypeError
-        ? "Unable to reach the server. Check that the backend is running and try again."
-        : err.message || "Login failed. Please try again.");
+      setError(
+              err instanceof TypeError
+                ? "Unable to reach the server. Check that the backend is running and try again."
+                : err.message || "Login failed. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -67,7 +71,12 @@ function Login({ onNavigate, onLogin }) {
         <h1>Login</h1>
 
         <form onSubmit={handleSubmit} noValidate>
-          <label htmlFor="login-email">Email</label>
+ 
+          {/* Email Address */}
+          <label htmlFor="login-email">
+            Email
+          </label>
+
           <input
             id="login-email"
             type="email"
@@ -80,7 +89,11 @@ function Login({ onNavigate, onLogin }) {
             }}
           />
 
-          <label htmlFor="login-password">Password</label>
+              {/* Password */}
+          <label htmlFor="login-password">
+            Password
+          </label>
+
           <input
             id="login-password"
             type="password"
@@ -92,6 +105,17 @@ function Login({ onNavigate, onLogin }) {
               setMessage("");
             }}
           />
+
+          {/* Forgot Password Navigation */}
+          <div className="auth-forgot-password">
+            <button
+              className="auth-link"
+              type="button"
+              onClick={() => onNavigate("forgot-password")}
+            >
+              Forgot password?
+            </button>
+          </div>
 
           {error && (
             <p className="auth-error" role="alert">
@@ -111,7 +135,7 @@ function Login({ onNavigate, onLogin }) {
         </form>
 
         <p>
-          Don’t have an account?{" "}
+          Don't have an account?{" "}
           <button
             className="auth-link"
             type="button"
@@ -125,16 +149,18 @@ function Login({ onNavigate, onLogin }) {
   );
 }
 
-async function readResponse(response) {
-  const contentType = response.headers.get("content-type") || "";
-  if (!contentType.includes("application/json") && !contentType.includes("+json")) {
-    return null;
-  }
+  async function readResponse(response) {
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json") && !contentType.includes("+json")) {
+    const contentType =
+      response.headers.get("content-type") || "";
 
-  try {
-    return await response.json();
-  } catch {
-    return null;
+    if (
+      !contentType.includes("application/json") &&
+      !contentType.includes("+json")
+    ) {
+      return null;
+    }
   }
 }
 

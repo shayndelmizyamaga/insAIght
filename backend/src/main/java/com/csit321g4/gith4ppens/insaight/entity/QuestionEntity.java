@@ -16,7 +16,7 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "tblquestion")
+@Table(name = "question")
 public class QuestionEntity {
 
     @Id
