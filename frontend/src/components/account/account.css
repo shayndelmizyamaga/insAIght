@@ -108,6 +108,46 @@
   font: inherit;
 }
 
+/* Forgot Password Link */
+.auth-forgot-password {
+  display: flex;
+  justify-content: flex-end;
+  margin: -4px 0 8px;
+}
+
+.auth-forgot-password .auth-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #4f46e5;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.auth-forgot-password .auth-link:hover {
+  color: #4338ca;
+}
+
+/* Forgot Password and Reset Password Description */
+.auth-panel > p:first-of-type {
+  line-height: 1.6;
+}
+
+/* Disabled Submit Buttons */
+.auth-panel form > button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Responsive Adjustments */
+@media (max-width: 600px) {
+  .auth-forgot-password {
+    margin: 0 0 8px;
+  }
+}
+
 @media (max-width: 600px) {
   .auth-panel {
     padding: 24px 20px;

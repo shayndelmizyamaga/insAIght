@@ -1,5 +1,5 @@
 
-import React, { useState } from "react";
+import { useState } from "react";
 import insightLogo from "../../assets/insAIght-logo.png";
 import "./Sidebar.css";
 
