@@ -1,0 +1,491 @@
+import { useEffect, useState } from "react";
+
+import Login from "./components/account/Login";
+import Registration from "./components/account/Registration";
+import EditProfile from "./components/account/EditProfile";
+import ForgotPassword from "./components/auth/ForgotPassword";
+import ResetPassword from "./components/auth/ResetPassword";
+
+
+import Dashboard from "./components/dashboard/Dashboard";
+import Sidebar from "./components/layout/Sidebar";
+import LessonInput from "./components/lesson/LessonInput";
+import LessonSummary from "./components/lesson/LessonSummary";
+import EditableNotes from "./components/lesson/EditableNotes";
+import MyNotes from "./components/lesson/MyNotes";
+
+import QuizGenerator from "./components/quiz/QuizGenerator";
+import QuizAnswering from "./components/quiz/QuizAnswering";
+import ResultsPage from "./pages/ResultsPage";
+import { getLessonSummary } from "./components/lesson/summaryService";
+
+function App() {
+  // Detect password reset links
+  const [page, setPage] = useState(() =>
+    window.location.pathname === "/reset-password"
+      ? "reset-password"
+      : "login"
+  );
+  const [currentUser, setCurrentUser] = useState(null);
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+
+   // Handle browser navigation for reset links
+  useEffect(() => {
+    const handlePopState = () => {
+      setPage(
+        window.location.pathname === "/reset-password"
+          ? "reset-password"
+          : "login"
+      );
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  // Navigate between authentication pages
+  const handleAuthNavigate = (destination) => {
+    if (window.location.pathname === "/reset-password") {
+      window.history.pushState({}, "", "/");
+    }
+
+    setPage(destination);
+  };
+
+  const [lesson, setLesson] = useState(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [requestId, setRequestId] = useState(0);
+  const [finalizedNotes, setFinalizedNotes] = useState(null);
+  const [summaryOrigin, setSummaryOrigin] = useState("input");
+  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [selectedMaterialId, setSelectedMaterialId] = useState(null);
+
+  const displayedResult = finalizedNotes || result;
+  
+  const handleLogin = (user) => {
+    setCurrentUser(user);
+    setPage("dashboard");
+  };
+
+  useEffect(() => {
+    if (
+      !currentUser &&
+      page !== "login" &&
+      page !== "register"
+    ) {
+      setPage("login");
+    }
+  }, [currentUser, page]);
+
+  const handleLogout = () => {
+    // Clear logged-in user
+    setCurrentUser(null);
+  
+    // Clear lesson and summary
+    setLesson(null);
+    setResult(null);
+    setFinalizedNotes(null);
+  
+    // Clear loading and errors
+    setLoading(false);
+    setError("");
+    setRequestId(0);
+  
+    // Reset notes selection
+    setSummaryOrigin("input");
+    setSelectedNoteId(null);
+    setSelectedMaterialId(null);
+  
+    // Clear quiz data
+    setQuizQuestions([]);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+  
+    // Redirect to Login
+    setPage("login");
+  };
+
+  
+  // FRONTEND DEMO ONLY - No backend connection
+  const handleSaveProfile = async (updatedProfile) => {
+    setCurrentUser((previous) => ({
+      ...previous,
+      ...updatedProfile,
+    }));
+  };
+
+    // FRONTEND DEMO ONLY - No password is saved
+  const handleChangePassword = async () => {
+    // Demo only: pretend the request completed.
+  };
+
+
+  // Quiz state
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [userAnswers, setUserAnswers] = useState({});
+
+  // J4: Track targeted weak-topic retakes
+  const [isTargetedRetake, setIsTargetedRetake] = useState(false);
+
+  // C1: Receive submitted lesson
+  const handleLessonSubmit = (submittedLesson) => {
+    setLesson(submittedLesson);
+    setResult(null);
+    setFinalizedNotes(null);
+    setSummaryOrigin("input");
+    setQuizQuestions([]);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+    setError("");
+    setLoading(true);
+    setPage("summary");
+    setRequestId((previous) => previous + 1);
+    setSelectedNoteId(null);
+    setSelectedMaterialId(submittedLesson.materialId);
+  };
+
+  // C2: Generate lesson summary
+  useEffect(() => {
+    if (!lesson || requestId === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    getLessonSummary(lesson, controller.signal)
+      .then((output) => {
+        if (controller.signal.aborted) return;
+
+        setResult(output);
+        setError("");
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+
+        setResult(null);
+        setError(err.message || "Something went wrong.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [lesson, requestId]);
+
+  // C2: Retry summary generation
+  const handleRetry = () => {
+    setResult(null);
+    setFinalizedNotes(null);
+    setError("");
+    setLoading(true);
+    setRequestId((previous) => previous + 1);
+  };
+
+  // Return to lesson input
+  const handleBackToInput = () => {
+    setPage("input");
+    setLoading(false);
+    setError("");
+  };
+
+  // Open editable notes
+  const handleEditNotes = () => {
+    if (result) {
+      setPage("edit");
+    }
+  };
+
+  // Return to lesson summary
+  const handleBackToSummary = () => {
+    setPage("summary");
+  };
+
+  
+  const handleOpenNote = (note, material) => {
+    const keyPoints = note.keyPoints || "";
+
+    setResult({
+      title: material?.title || "Untitled Lesson",
+      summary: note.summary,
+      keyPoints: keyPoints
+        .split(/\r?\n/)
+        .map((point) => point.trim())
+        .filter(Boolean),
+      isDemo: false,
+    });
+
+    setFinalizedNotes(null);
+    setError("");
+    setLoading(false);
+    setSummaryOrigin("notes");
+    setPage("summary");
+    setSelectedNoteId(note.noteId);
+    setSelectedMaterialId(note.materialId);
+  };
+
+
+  // C3: Finalize notes
+
+
+  // C3: Save or finalize notes
+  const handleSaveNotes = async (notes, action = "quiz") => {
+    if (!selectedMaterialId) {
+      console.error("No Material ID found.");
+      return false;
+    }
+
+    try {
+      const isExistingNote = selectedNoteId !== null;
+
+      const noteData = {
+        materialId: selectedMaterialId,
+        summary: notes.summary,
+        keyPoints: notes.keyPoints.join("\n"),
+        isFinalized: true,
+      };
+
+      const url = isExistingNote
+        ? `/note/api/putNote?id=${selectedNoteId}`
+        : "/note/api/postNewNote";
+
+      const response = await fetch(url, {
+        method: isExistingNote ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(noteData),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save notes.");
+      }
+
+      const savedNote = await response.json();
+      console.log("Saved note:", savedNote);
+
+      setSelectedNoteId(savedNote.noteId);
+
+      if (action === "save") {
+        setFinalizedNotes(null);
+        setPage("notes");
+      } else {
+        setFinalizedNotes(notes);
+        setPage("quiz-gen");
+      }
+
+      return true;
+
+    } catch (err) {
+      console.error("Note saving error:", err);
+      return false;
+    }
+  };
+
+
+
+  // K1: Quiz generated
+  const handleQuizGenerated = (questions) => {
+    setQuizQuestions(questions);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+    setPage("quiz-answer");
+  };
+
+  // K2 / J1 / J2 / J3: Quiz submitted
+  const handleQuizSubmitted = (answers) => {
+    setUserAnswers(answers);
+    setPage("results");
+  };
+
+  // J4: Retake questions belonging to weak topics
+  const handleRetakeQuiz = (weakTopics) => {
+    if (!weakTopics || weakTopics.length === 0) {
+      return;
+    }
+
+    const targetedQuestions = quizQuestions.filter(
+      (question) => weakTopics.includes(question.topic)
+    );
+
+    if (targetedQuestions.length === 0) {
+      return;
+    }
+
+    setQuizQuestions(targetedQuestions);
+    setUserAnswers({});
+    setIsTargetedRetake(true);
+    setPage("quiz-answer");
+  };
+
+  // Pages that should not display the Sidebar
+  const authPages = [
+    "login",
+    "register",
+    "forgot-password",
+    "reset-password",
+  ];
+
+  return (
+    <div style={{ display: "flex", minHeight: "100vh" }}>
+      {!authPages.includes(page) (
+        <Sidebar
+          page={page === "notes" ? "summary" : page}
+          user={currentUser}
+          onLogout={handleLogout}
+          onEditProfile={() => setPage("profile")}
+          theme={theme}
+          onToggleTheme={() => 
+            setTheme(theme === "light" ? "dark" : "light")}
+          onNavigate={(destination) => {
+            if (destination === "summary") {
+              setPage("notes");
+              return;
+            }
+
+            if (destination === "quiz-gen" && !finalizedNotes) {
+              setPage("input");
+              return;
+            }
+
+            if (
+              destination === "results" &&
+              (quizQuestions.length === 0 ||
+                Object.keys(userAnswers).length === 0)
+            ) {
+              setPage("input");
+              return;
+            }
+
+            setPage(destination);
+          }}
+        />
+      )}
+
+      <main style={{ flex: 1, minWidth: 0 }}>
+
+        {page === "dashboard" && (
+          <Dashboard
+            user={currentUser}
+            onStartStudying={() => setPage("input")}
+          />
+        )}
+
+        {page === "profile" && (
+          <EditProfile
+            user={currentUser}
+            onSaveProfile={handleSaveProfile}
+            onChangePassword={handleChangePassword}
+          />
+        )}
+
+
+        {page === "notes" && (
+          <MyNotes onOpenNote={handleOpenNote} />
+        )}
+
+
+        {/* C1: Lesson Input */}
+        {page === "input" && (
+          <LessonInput
+            onSubmitLesson={handleLessonSubmit}
+          />
+        )}
+
+        {page === "login" && (
+          <Login
+            onNavigate={handleAuthNavigate}
+            onLogin={handleLogin}
+          />
+        )}
+
+        {/* Registration */}
+        {page === "register" && (
+          <Registration onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "forgot-password" && (
+          <ForgotPassword onNavigate={handleAuthNavigate} />
+        )}
+
+                {/* Reset Password */}
+        {page === "reset-password" && (
+          <ResetPassword onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "summary" && (
+          <LessonSummary
+            result={displayedResult}
+            loading={loading}
+            error={error}
+            onBack={
+              summaryOrigin === "notes"
+                ? () => setPage("notes")
+                : handleBackToInput
+            }
+            onRetry={handleRetry}
+            onEdit={handleEditNotes}
+            backLabel={
+              summaryOrigin === "notes"
+                ? "Back to My Notes"
+                : "Back to Lesson"
+            }
+          />
+        )}
+
+        {/* C3: Editable Notes */}
+        {page === "edit" && result && (
+          <EditableNotes
+            initialNotes={displayedResult}
+            isExistingNote={selectedNoteId !== null}
+            onBack={handleBackToSummary}
+            onSave={(notes) => handleSaveNotes(notes, "save")}
+            onFinalize={(notes) => handleSaveNotes(notes, "quiz")}
+          />
+        )}
+
+        {/* K1: Quiz Generator */}
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
+          />
+        )}
+
+        {/* K2: Quiz Answering */}
+        {page === "quiz-answer" && (
+          <QuizAnswering
+            key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
+            questions={quizQuestions}
+            onSubmitQuiz={handleQuizSubmitted}
+          />
+        )}
+
+        {/* J1 / J2 / J3 / J4: Results Page */}
+        {page === "results" && (
+          <ResultsPage
+            questions={quizQuestions}
+            answers={userAnswers}
+            onRetakeWeak={handleRetakeQuiz}
+            onNewLesson={handleBackToInput}
+            isTargetedRetake={isTargetedRetake}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default App;

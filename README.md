@@ -35,7 +35,7 @@ Traditional study materials often follow a one-size-fits-all approach, making it
 - Additional AI-powered study assistance
 
 ## Technology Stack
-To be finalized by the development team.
+IMPORTANT NOTE: To be finalized by the development team.
 
 ## Development Team
 **Team Name:** Git H4ppens

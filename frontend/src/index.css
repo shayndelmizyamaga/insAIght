@@ -1,0 +1,59 @@
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  font-family: Inter, Arial, sans-serif;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+
+/* ===== InsAIght Theme Colors ===== */
+
+/* LIGHT MODE */
+:root {
+  --bg-primary: #f4eee8;
+  --bg-card: #ffffff;
+  --bg-sidebar: #f4eee8;
+
+  --text-primary: #302012;
+  --text-secondary: #75695f;
+
+  --accent: #96a470;
+  --border-color: #e5ddd3;
+}
+
+/* DARK MODE */
+:root[data-theme="dark"] {
+  --bg-primary: #201b18;
+  --bg-card: #302820;
+  --bg-sidebar: #302820;
+
+  --text-primary: #f4eee8;
+  --text-secondary: #c9bfb5;
+
+  --accent: #96a470;
+  --border-color: #51483f;
+}
+
+/* Global theme */
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
