@@ -14,9 +14,15 @@ function Login({ onNavigate, onLogin }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => {
+    const registrationMessage = window.sessionStorage.getItem("insAIght-registration-message");
+    if (registrationMessage) {
+      window.sessionStorage.removeItem("insAIght-registration-message");
+    }
+    return registrationMessage || "";
+  });
   const [loading, setLoading] = useState(false);
-  const [isDark, setIsDark] = useState(false);
+  const [isDark, setIsDark] = useState(() => window.localStorage.getItem("insAIght-theme") === "dark");
   const [characterFeedback, setCharacterFeedback] = useState("");
   const loginPageRef = useRef(null);
 
@@ -145,7 +151,11 @@ function Login({ onNavigate, onLogin }) {
     <main ref={loginPageRef} className={`auth-page study-login${isDark ? " is-dark" : ""}`}>
       <LoginBackground />
       <a className="login-brand" href="/" aria-label="InsAIght home"><span>ins</span><span className="login-brand-ai">AI</span><span>ght</span></a>
-      <LoginLamp isOn={!isDark} onToggle={() => setIsDark((current) => !current)} />
+      <LoginLamp isOn={!isDark} onToggle={() => setIsDark((current) => {
+        const next = !current;
+        window.localStorage.setItem("insAIght-theme", next ? "dark" : "light");
+        return next;
+      })} />
       <LoginIllustration isDark={isDark} />
       <div className="login-card-stack">
         <LoginCharacters emailLength={email.length} passwordLength={password.length} isDark={isDark} feedback={characterFeedback} />
