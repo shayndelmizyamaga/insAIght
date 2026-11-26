@@ -1,5 +1,5 @@
 import { useState } from "react";
-import "./auth.css";
+import "./account.css";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
