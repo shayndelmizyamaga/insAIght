@@ -132,6 +132,7 @@ function Login({ onNavigate, onLogin }) {
       setPassword("");
       setCharacterFeedback("success");
       onLogin({
+        userId: data?.userId,
         name: data?.name || "Student",
         email: data?.email || email.trim(),
       });

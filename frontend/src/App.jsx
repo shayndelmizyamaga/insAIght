@@ -7,6 +7,7 @@ import ForgotPassword from "./components/account/ForgotPassword";
 import ResetPassword from "./components/account/ResetPassword";
 
 import Dashboard from "./components/dashboard/Dashboard";
+import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
@@ -17,15 +18,27 @@ import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
+import { gradeQuiz } from "./utils/scoring";
 
 function App() {
   // Detect password reset links
-  const [page, setPage] = useState(() =>
-    window.location.pathname === "/reset-password"
-      ? "reset-password"
-      : "login"
-  );
-  const [currentUser, setCurrentUser] = useState(null);
+// ORIGINAL CODE
+// const [page, setPage] = useState(() =>
+//   window.location.pathname === "/reset-password"
+//     ? "reset-password"
+//     : "login"
+// );
+// const [currentUser, setCurrentUser] = useState(null);
+
+
+// TEMPORARY — DASHBOARD UI DEVELOPMENT
+  const [page, setPage] = useState("dashboard");
+
+  const [currentUser, setCurrentUser] = useState({
+    firstName: "Student",
+    username: "student"
+  });
+
   const [theme, setTheme] = useState(
     () => localStorage.getItem("insAIght-theme") || "light");
   useEffect(() => {
@@ -68,6 +81,13 @@ function App() {
   const [summaryOrigin, setSummaryOrigin] = useState("input");
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState(null);
+  const [openedNotes, setOpenedNotes] = useState({});
+  const [quizHistory, setQuizHistory] = useState([]);
+  const [lessonDraft, setLessonDraft] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   const displayedResult = finalizedNotes || result;
   
@@ -106,6 +126,9 @@ function App() {
     setSummaryOrigin("input");
     setSelectedNoteId(null);
     setSelectedMaterialId(null);
+    setOpenedNotes({});
+    setQuizHistory([]);
+    setLessonDraft(null);
   
     // Clear quiz data
     setQuizQuestions([]);
@@ -140,6 +163,7 @@ function App() {
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
+    setLessonDraft(null);
     setLesson(submittedLesson);
     setResult(null);
     setFinalizedNotes(null);
@@ -216,6 +240,11 @@ function App() {
   
   const handleOpenNote = (note, material) => {
     const keyPoints = note.keyPoints || "";
+
+    if (currentUser?.userId != null && material?.userId === currentUser.userId) {
+      const openedAt = Date.now();
+      setOpenedNotes((previous) => ({ ...previous, [note.noteId]: openedAt }));
+    }
 
     setResult({
       title: material?.title || "Untitled Lesson",
@@ -306,6 +335,10 @@ function App() {
 
   // K2 / J1 / J2 / J3: Quiz submitted
   const handleQuizSubmitted = (answers) => {
+    const attempt = gradeQuiz(quizQuestions, answers);
+    if (attempt.total > 0) {
+      setQuizHistory((previous) => [...previous, attempt]);
+    }
     setUserAnswers(answers);
     setPage("results");
   };
@@ -337,11 +370,13 @@ function App() {
     "forgot-password",
     "reset-password",
   ];
+  const isStudyPage = !authPages.includes(page);
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      {!authPages.includes(page) && (
+    <div className={isStudyPage ? "study-app" : undefined} style={{ minHeight: "100vh" }}>
+      {isStudyPage && (
         <Sidebar
+          header={<Header isDashboard={page === "dashboard"} />}
           page={page === "notes" ? "summary" : page}
           user={currentUser}
           onLogout={handleLogout}
@@ -374,12 +409,19 @@ function App() {
         />
       )}
 
-      <main style={{ flex: 1, minWidth: 0 }}>
-
+      <div className={isStudyPage ? "study-content" : undefined}>
         {page === "dashboard" && (
           <Dashboard
             user={currentUser}
+            theme={theme}
+            openedNotes={openedNotes}
+            quizHistory={quizHistory}
+            onOpenNote={handleOpenNote}
             onStartStudying={() => setPage("input")}
+            onUseMaterial={(draft) => {
+              setLessonDraft(draft);
+              setPage("input");
+            }}
           />
         )}
 
@@ -400,6 +442,7 @@ function App() {
         {/* C1: Lesson Input */}
         {page === "input" && (
           <LessonInput
+            initialDraft={lessonDraft}
             onSubmitLesson={handleLessonSubmit}
           />
         )}
@@ -484,7 +527,7 @@ function App() {
             isTargetedRetake={isTargetedRetake}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }
