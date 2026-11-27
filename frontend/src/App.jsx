@@ -6,7 +6,6 @@ import EditProfile from "./components/account/EditProfile";
 import ForgotPassword from "./components/account/ForgotPassword";
 import ResetPassword from "./components/account/ResetPassword";
 
-
 import Dashboard from "./components/dashboard/Dashboard";
 import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
