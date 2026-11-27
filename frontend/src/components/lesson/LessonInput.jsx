@@ -2,9 +2,9 @@
 import { useEffect, useState } from "react";
 import "./lesson.css";
 
-function LessonInput({ onSubmitLesson }) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+function LessonInput({ onSubmitLesson, initialDraft }) {
+  const [title, setTitle] = useState(initialDraft?.title || "");
+  const [content, setContent] = useState(initialDraft?.content || "");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [materials, setMaterials] = useState([]);
@@ -40,7 +40,7 @@ function LessonInput({ onSubmitLesson }) {
         if (!controller.signal.aborted) {
           setMaterials(data);
         }
-      } catch (err) {
+      } catch {
         if (!controller.signal.aborted) {
           setMaterialsError("Unable to load saved materials.");
         }
@@ -231,6 +231,7 @@ function LessonInput({ onSubmitLesson }) {
 
         {/* CREATE - Lesson input form */}
         <div className="lesson-editor">
+          {initialDraft?.message && <p role="status">{initialDraft.message}</p>}
           <form onSubmit={handleSubmit} noValidate>
             <div className="lesson-field">
               <label htmlFor="lesson-title">
