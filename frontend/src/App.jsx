@@ -80,7 +80,9 @@ function App() {
     if (
       !currentUser &&
       page !== "login" &&
-      page !== "register"
+      page !== "register" &&
+      page !== "forgot-password" &&
+      page !== "reset-password"
     ) {
       setPage("login");
     }
