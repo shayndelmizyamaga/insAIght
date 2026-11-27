@@ -3,8 +3,8 @@ import { useEffect, useState } from "react";
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
 import EditProfile from "./components/account/EditProfile";
-import ForgotPassword from "./components/auth/ForgotPassword";
-import ResetPassword from "./components/auth/ResetPassword";
+import ForgotPassword from "./components/account/ForgotPassword";
+import ResetPassword from "./components/account/ResetPassword";
 
 
 import Dashboard from "./components/dashboard/Dashboard";
@@ -81,7 +81,9 @@ function App() {
     if (
       !currentUser &&
       page !== "login" &&
-      page !== "register"
+      page !== "register" &&
+      page !== "forgot-password" &&
+      page !== "reset-password"
     ) {
       setPage("login");
     }
@@ -339,7 +341,7 @@ function App() {
 
   return (
     <div style={{ display: "flex", minHeight: "100vh" }}>
-      {!authPages.includes(page) (
+      {!authPages.includes(page) && (
         <Sidebar
           page={page === "notes" ? "summary" : page}
           user={currentUser}

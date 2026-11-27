@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import "./auth.css";
+import "./account.css";
 
 function ResetPassword({ onNavigate }) {
   const [password, setPassword] = useState("");
