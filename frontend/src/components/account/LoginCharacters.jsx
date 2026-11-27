@@ -12,7 +12,7 @@ const characterData = [
   { name: "sleepy", label: "Sleepy character", src: ch4, lines: ["Is it study time already?", "Five more minutes..."] },
 ];
 
-function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
+function LoginCharacters({ emailLength, passwordLength, isDark, feedback, registration = false, nameLength = 0, confirmationLength = 0, passwordsMatch = false }) {
   const [speech, setSpeech] = useState(null);
   const [animation, setAnimation] = useState("");
   const [sleeping, setSleeping] = useState(false);
@@ -113,6 +113,7 @@ function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
           if (isVisible(index)) react(index, "celebrate");
         });
       }
+      if (registration && feedback === "password-mismatch" && confirmationLength > 0) react(2, "wiggle", "Oops! Those passwords don't match yet.");
     }, 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,16 +123,19 @@ function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
     let revealTimer;
     const activeTimers = timers.current;
     const visibilityState = wasVisible.current;
-    const visible = [true, emailLength >= 5, passwordLength > 0, passwordLength >= 5];
+    const visible = registration
+      ? [true, nameLength > 0, passwordLength > 0, passwordsMatch]
+      : [true, emailLength >= 5, passwordLength > 0, passwordLength >= 5];
     visible.forEach((nowVisible, index) => {
       if (nowVisible && !wasVisible.current[index]) {
-        if (index === 0) revealTimer = later(() => {
+        if (index === 0 && !registration) revealTimer = later(() => {
           revealTimer = null;
           speak(0, "Oh, you're here!");
         }, 450);
-        if (index === 1) speak(1, "Double-check your email!");
-        if (index === 2) speak(2, "Don't worry, I'm not looking.");
-        if (index === 3) speak(3, "Is it study time already?");
+        if (index === 0 && registration) speak(0, "A new study buddy? Yay!");
+        if (index === 1) speak(1, registration ? "Nice to meet you!" : "Double-check your email!");
+        if (index === 2) speak(2, registration ? "Make it strong. No shortcuts!" : "Don't worry, I'm not looking.");
+        if (index === 3) speak(3, registration ? "Finally! Can we nap now?" : "Is it study time already?");
       }
       wasVisible.current[index] = nowVisible;
     });
@@ -143,7 +147,7 @@ function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [emailLength >= 5, passwordLength > 0, passwordLength >= 5]);
+  }, [emailLength >= 5, passwordLength > 0, passwordLength >= 5, registration, nameLength > 0, confirmationLength > 0, passwordsMatch]);
 
   useEffect(() => {
     if (!speech) return undefined;
@@ -194,6 +198,7 @@ function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
   }, [speech, isDark]);
 
   function isVisible(index) {
+    if (registration) return index === 0 || (index === 1 && nameLength > 0) || (index === 2 && passwordLength > 0) || (index === 3 && passwordsMatch);
     return index === 0 || (index === 1 && emailLength >= 5) || (index === 2 && passwordLength > 0) || (index === 3 && passwordLength >= 5);
   }
 
@@ -209,13 +214,16 @@ function LoginCharacters({ emailLength, passwordLength, isDark, feedback }) {
     } else {
       sleepyClicks.current = 0;
     }
+    const lines = registration
+      ? ["A new study buddy? Yay!", "Nice to meet you!", "Make it strong. No shortcuts!", "Finally! Can we nap now?"]
+      : characterData[index].lines;
     const lineIndex = dialogIndexes.current[index];
-    dialogIndexes.current[index] = (lineIndex + 1) % characterData[index].lines.length;
-    speak(index, characterData[index].lines[lineIndex]);
+    dialogIndexes.current[index] = (lineIndex + 1) % lines.length;
+    speak(index, lines[lineIndex]);
   };
 
   return (
-    <div className="login-characters" aria-label="Interactive login characters">
+    <div className="login-characters" aria-label={registration ? "Interactive registration characters" : "Interactive login characters"}>
       {characterData.map(({ name, label, src }, index) => {
         const visible = isVisible(index);
         return (
