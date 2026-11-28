@@ -1,24 +1,21 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
-import com.csit321g4.gith4ppens.insaight.entity.QuestionEntity;
-import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
-import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.NoSuchElementException;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.InputStream;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.NoSuchElementException;
+import com.csit321g4.gith4ppens.insaight.entity.QuestionEntity;
+import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
+import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class QuizService {
@@ -38,6 +35,15 @@ public class QuizService {
         int correctAnswer
     ) {}
 
+    private record PersistedQuestion(
+        int id,
+        String topic,
+        String question,
+        List<String> options,
+        Integer correctAnswer
+    ) {}
+
+    // empty constructor
     public QuizService() { }
 
     @Transactional
@@ -48,7 +54,7 @@ public class QuizService {
         int count = Math.max(1, Math.min(10, numQuestions));
 
         List<QuizTemplate> templates = loadTemplates();
-        var persistedQuestions = new ArrayList>();
+        List<PersistedQuestion> persistedQuestions = new ArrayList<>();
 
         if (!templates.isEmpty()) {
             for (int i = 0; i < count; i++) {
@@ -65,13 +71,13 @@ public class QuizService {
                 qEntity.setCorrectAnswer(template.correctAnswer());
                 qEntity = questionService.postQuestion(qEntity);
 
-                Map<String, Object> questionObj = new LinkedHashMap<>();
-                questionObj.put("id", qEntity.getId());
-                questionObj.put("topic", qEntity.getTopic());
-                questionObj.put("question", qEntity.getQuestion());
-                questionObj.put("options", qEntity.getOptions());
-                questionObj.put("correctAnswer", qEntity.getCorrectAnswer());
-                persistedQuestions.add(questionObj);
+                persistedQuestions.add(new PersistedQuestion(
+                    qEntity.getId(),
+                    qEntity.getTopic(),
+                    qEntity.getQuestion(),
+                    qEntity.getOptions(),
+                    qEntity.getCorrectAnswer()
+                ));
             }
         }
 
