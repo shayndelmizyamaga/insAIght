@@ -66,15 +66,16 @@ public class AiQuizGeneratorService {
 
         // step a. Safety net against missing API keys or empty study notes
         if (apiKey == null || apiKey.isBlank() || apiKey.equals("YOUR_GEMINI_API_KEY_HERE")) {
-            throw new IllegalStateException("Gemini API key is not configured in application.properties.");
+            System.err.println("[AI Quiz Error] Gemini API key is missing in application.properties.");
+            throw new IllegalStateException("AI service is not configured. Please check the API key.");
         }
         if (sourceNotes == null || sourceNotes.isBlank()) {
-            throw new IllegalArgumentException("Cannot generate a quiz from empty notes.");
+            throw new IllegalArgumentException("Please finalize some study notes before generating a quiz.");
         }
 
         int count = Math.max(1, Math.min(10, numQuestions));
 
-        // step b. Builds the instruction prompt telling the AI exact rules and output format
+        // step b. Build the instruction prompt telling the AI exact rules and output format
         String prompt = buildPrompt(sourceNotes, count);
 
         // step c. Wrap the prompt in Gemini's expected JSON request format and force JSON output
@@ -83,12 +84,13 @@ public class AiQuizGeneratorService {
             new GenerationConfig("application/json")
         );
 
-        // step d. Send the HTTPS POST request to Gemini (with automatic retry on 503 traffic spikes)
+        // step d. Send the HTTPS POST request to Gemini (with automatic retry on temporary 503 traffic spikes)
         GeminiResponse response = null;
         int maxAttempts = 3;
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
+                System.out.println("[Gemini AI] Sending request for " + count + " questions (Attempt " + attempt + "/" + maxAttempts + ")...");
                 response = restClient.post()
                     .uri(apiUrl)
                     .header("x-goog-api-key", apiKey)
@@ -96,22 +98,36 @@ public class AiQuizGeneratorService {
                     .body(requestBody)
                     .retrieve()
                     .body(GeminiResponse.class);
-                break; // Success—exit retry loop
+                System.out.println("[Gemini AI] Response received successfully.");
+                break;
             } catch (Exception e) {
-                boolean isOverloaded = e.getMessage() != null && e.getMessage().contains("503");
+                // Print the full technical error in the backend terminal for debugging
+                System.err.println("[Gemini AI Error - Attempt " + attempt + "] " + e.getMessage());
+
+                String errMsg = e.getMessage() != null ? e.getMessage() : "";
+                boolean isOverloaded = errMsg.contains("503") || errMsg.contains("UNAVAILABLE");
+
                 if (isOverloaded && attempt < maxAttempts) {
                     try {
                         Thread.sleep(1500L * attempt);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
-                        throw new RuntimeException("Quiz generation interrupted.", ie);
+                        throw new RuntimeException("Quiz generation was interrupted.");
                     }
                     continue;
                 }
+
+                // Throw a clean, presentation-safe message for the frontend banner
                 if (isOverloaded) {
-                    throw new RuntimeException("Gemini AI is currently experiencing high traffic. Please try again in a few seconds.", e);
+                    throw new RuntimeException("The AI server is temporarily busy due to high demand. Please try again in a few seconds.");
                 }
-                throw new RuntimeException("Failed to reach Gemini AI service: " + e.getMessage(), e);
+                if (errMsg.contains("429") || errMsg.contains("RESOURCE_EXHAUSTED")) {
+                    throw new RuntimeException("AI request limit reached. Please wait a moment and try again.");
+                }
+                if (errMsg.contains("400") || errMsg.contains("403") || errMsg.contains("API_KEY_INVALID")) {
+                    throw new RuntimeException("AI authentication failed. Please verify the Gemini API key.");
+                }
+                throw new RuntimeException("Unable to reach the AI service right now. Please check your internet connection and try again.");
             }
         }
 

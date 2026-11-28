@@ -53,11 +53,29 @@ export async function generateQuizFromNotes(
     }),
   });
 
+  // if (!response.ok) {
+  //   const errorText = await response.text().catch(() => "");
+  //   throw new Error(
+  //     errorText || `Failed to generate quiz (HTTP ${response.status}).`
+  //   );
+  // }
+
   if (!response.ok) {
     const errorText = await response.text().catch(() => "");
-    throw new Error(
-      errorText || `Failed to generate quiz (HTTP ${response.status}).`
-    );
+    let cleanMessage = `Failed to generate quiz (HTTP ${response.status}).`;
+
+    if (errorText) {
+      try {
+        // If the server returned a JSON error payload, extract only the short message
+        const parsed = JSON.parse(errorText);
+        cleanMessage = parsed.message || parsed.error || cleanMessage;
+      } catch {
+        // Plain-text error returned by QuizController's @ExceptionHandler
+        cleanMessage = errorText;
+      }
+    }
+
+    throw new Error(cleanMessage);
   }
 
   const generatedQuestions = await response.json();
