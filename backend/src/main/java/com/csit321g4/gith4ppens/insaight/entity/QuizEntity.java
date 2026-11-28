@@ -1,11 +1,7 @@
 package com.csit321g4.gith4ppens.insaight.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
+import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "quizzes")
@@ -14,6 +10,8 @@ public class QuizEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private int quizid;
 
+    private Integer userId;
+    private Integer noteId;
     private String title;
 
     @Column(columnDefinition = "TEXT")
@@ -24,50 +22,129 @@ public class QuizEntity {
     @Column(columnDefinition = "TEXT")
     private String questionsJson;
 
+    private LocalDateTime createdAt;
+
     public QuizEntity() { }
 
-    public QuizEntity(String title, String sourceNotes, int questionCount, String questionsJson) {
+    public QuizEntity(Integer userId, Integer noteId, String title, String sourceNotes, int questionCount, String questionsJson) {
+        this.userId = userId;
+        this.noteId = noteId;
         this.title = title;
         this.sourceNotes = sourceNotes;
         this.questionCount = questionCount;
         this.questionsJson = questionsJson;
+    }
+
+    @PrePersist
+    public void onCreate() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
     }
 
     // GETTERS
-    public int getQuizId() {
-        return quizid;
-    }
+    public int getQuizId() { return quizid; }
 
-    public String getTitle() {
-        return title;
-    }
+    public Integer getUserId() { return userId; }
 
-    public String getSourceNotes() {
-        return sourceNotes;
-    }
+    public Integer getNoteId() { return noteId; }
 
-    public int getQuestionCount() {
-        return questionCount;
-    }
+    public String getTitle() { return title; }
 
-    public String getQuestionsJson() {
-        return questionsJson;
-    }
+    public String getSourceNotes() { return sourceNotes; }
 
-    //SETTERS
-    public void setTitle(String title) {
-        this.title = title;
-    }
+    public int getQuestionCount() { return questionCount; }
 
-    public void setSourceNotes(String sourceNotes) {
-        this.sourceNotes = sourceNotes;
-    }
+    public String getQuestionsJson() { return questionsJson; }
 
-    public void setQuestionCount(int questionCount) {
-        this.questionCount = questionCount;
-    }
+    public LocalDateTime getCreatedAt() { return createdAt; }
 
-    public void setQuestionsJson(String questionsJson) {
-        this.questionsJson = questionsJson;
-    }
+    // SETTERS
+    public void setUserId(Integer userId) { this.userId = userId; }
+
+    public void setNoteId(Integer noteId) { this.noteId = noteId; }
+
+    public void setTitle(String title) { this.title = title; }
+
+    public void setSourceNotes(String sourceNotes) { this.sourceNotes = sourceNotes; }
+
+    public void setQuestionCount(int questionCount) { this.questionCount = questionCount; }
+
+    public void setQuestionsJson(String questionsJson) { this.questionsJson = questionsJson; }
 }
+
+// OLD CODE
+
+// package com.csit321g4.gith4ppens.insaight.entity;
+
+// import jakarta.persistence.Column;
+// import jakarta.persistence.Entity;
+// import jakarta.persistence.GeneratedValue;
+// import jakarta.persistence.GenerationType;
+// import jakarta.persistence.Id;
+// import jakarta.persistence.Table;
+
+// @Entity
+// @Table(name = "quizzes")
+// public class QuizEntity {
+//     @Id
+//     @GeneratedValue(strategy = GenerationType.IDENTITY)
+//     private int quizid;
+
+//     private String title;
+
+//     @Column(columnDefinition = "TEXT")
+//     private String sourceNotes;
+
+//     private int questionCount;
+
+//     @Column(columnDefinition = "TEXT")
+//     private String questionsJson;
+
+//     public QuizEntity() { }
+
+//     public QuizEntity(String title, String sourceNotes, int questionCount, String questionsJson) {
+//         this.title = title;
+//         this.sourceNotes = sourceNotes;
+//         this.questionCount = questionCount;
+//         this.questionsJson = questionsJson;
+//     }
+
+//     // GETTERS
+//     public int getQuizId() {
+//         return quizid;
+//     }
+
+//     public String getTitle() {
+//         return title;
+//     }
+
+//     public String getSourceNotes() {
+//         return sourceNotes;
+//     }
+
+//     public int getQuestionCount() {
+//         return questionCount;
+//     }
+
+//     public String getQuestionsJson() {
+//         return questionsJson;
+//     }
+
+//     //SETTERS
+//     public void setTitle(String title) {
+//         this.title = title;
+//     }
+
+//     public void setSourceNotes(String sourceNotes) {
+//         this.sourceNotes = sourceNotes;
+//     }
+
+//     public void setQuestionCount(int questionCount) {
+//         this.questionCount = questionCount;
+//     }
+
+//     public void setQuestionsJson(String questionsJson) {
+//         this.questionsJson = questionsJson;
+//     }
+// }
