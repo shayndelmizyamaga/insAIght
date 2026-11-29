@@ -170,20 +170,6 @@ function App() {
   };
 
   
-  // FRONTEND DEMO ONLY - No backend connection
-  const handleSaveProfile = async (updatedProfile) => {
-    setCurrentUser((previous) => ({
-      ...previous,
-      ...updatedProfile,
-    }));
-  };
-
-    // FRONTEND DEMO ONLY - No password is saved
-  const handleChangePassword = async () => {
-    // Demo only: pretend the request completed.
-  };
-
-
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
@@ -458,8 +444,7 @@ function App() {
         {page === "profile" && (
           <EditProfile
             user={currentUser}
-            onSaveProfile={handleSaveProfile}
-            onChangePassword={handleChangePassword}
+            onProfileLoaded={setCurrentUser}
           />
         )}
 

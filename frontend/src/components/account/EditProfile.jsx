@@ -1,8 +1,9 @@
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "../../utils/api";
 import "./editProfile.css";
 
-function EditProfile({ user, onSaveProfile, onChangePassword }) {
+function EditProfile({ user, onProfileLoaded }) {
   const [name, setName] = useState(user?.name || "");
   const [email, setEmail] = useState(user?.email || "");
 
@@ -11,9 +12,43 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  const [saving, setSaving] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoadingProfile(true);
+    setError("");
+    setName("");
+    setEmail("");
+
+    apiFetch("/api/users/me")
+      .then(async (response) => {
+        if (!response.ok) {
+          let message = `Unable to load profile (HTTP ${response.status}).`;
+          try {
+            const body = await response.json();
+            message = body.error || body.message || message;
+          } catch { /* use the HTTP status message */ }
+          throw new Error(message);
+        }
+        return response.json();
+      })
+      .then((profile) => {
+        if (!active) return;
+        setName(profile.name || "");
+        setEmail(profile.email || "");
+        onProfileLoaded?.(profile);
+      })
+      .catch((err) => {
+        if (active) setError(err.message || "Unable to load profile.");
+      })
+      .finally(() => {
+        if (active) setLoadingProfile(false);
+      });
+
+    return () => { active = false; };
+  }, [onProfileLoaded]);
 
   useEffect(() => {
     setName(user?.name || "");
@@ -29,29 +64,13 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
       return;
     }
 
-    setSaving(true);
-    setError("");
-    setSuccess("");
-
-    try {
-      await onSaveProfile({
-        name: name.trim(),
-        email: email.trim(),
-      });
-
-      setSuccess("Profile updated successfully!");
-    } catch (err) {
-      setError(err.message || "Unable to update profile.");
-    } finally {
-      setSaving(false);
-    }
+    setError("Profile updates are not available yet.");
   };
 
   // CHANGE PASSWORD
   const handleChangePassword = async (e) => {
     e.preventDefault();
     setError("");
-    setSuccess("");
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setError("Please fill in all password fields.");
@@ -68,28 +87,7 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
       return;
     }
 
-    if (!onChangePassword) {
-      setError("Password changing is not available yet.");
-      return;
-    }
-
-    setSaving(true);
-
-    try {
-      await onChangePassword({
-        currentPassword,
-        newPassword,
-      });
-
-      setSuccess("Password changed successfully!");
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-    } catch (err) {
-      setError(err.message || "Unable to change password.");
-    } finally {
-      setSaving(false);
-    }
+    setError("Password changing is not available yet.");
   };
 
   return (
@@ -109,7 +107,7 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          disabled={saving}
+          disabled={loadingProfile}
           required
         />
 
@@ -119,12 +117,12 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          disabled={saving}
+          disabled={loadingProfile}
           required
         />
 
-        <button type="submit" disabled={saving}>
-          {saving ? "Saving..." : "Save Changes"}
+        <button type="submit" disabled>
+          {loadingProfile ? "Loading..." : "Save Changes"}
         </button>
       </form>
 
@@ -141,7 +139,7 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
           type={showPassword ? "text" : "password"}
           value={currentPassword}
           onChange={(e) => setCurrentPassword(e.target.value)}
-          disabled={saving}
+          disabled={loadingProfile}
           required
         />
 
@@ -151,7 +149,7 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
           type={showPassword ? "text" : "password"}
           value={newPassword}
           onChange={(e) => setNewPassword(e.target.value)}
-          disabled={saving}
+          disabled={loadingProfile}
           minLength={8}
           required
         />
@@ -162,7 +160,7 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
           type={showPassword ? "text" : "password"}
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
-          disabled={saving}
+          disabled={loadingProfile}
           required
         />
 
@@ -177,14 +175,13 @@ function EditProfile({ user, onSaveProfile, onChangePassword }) {
 
         <button
           type="submit"
-          disabled={saving || !onChangePassword}
+          disabled
         >
-          {saving ? "Saving..." : "Change Password"}
+          Change Password
         </button>
       </form>
 
       {error && <p className="profile-error" role="alert">{error}</p>}
-      {success && <p className="profile-success" role="status">{success}</p>}
     </main>
   );
 }
