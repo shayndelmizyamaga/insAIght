@@ -1,13 +1,12 @@
 package com.csit321g4.gith4ppens.insaight.controller;
 
-import com.csit321g4.gith4ppens.insaight.dto.UserRequest;
 import com.csit321g4.gith4ppens.insaight.dto.UserUpdateRequest;
 import com.csit321g4.gith4ppens.insaight.dto.UserResponse;
 import com.csit321g4.gith4ppens.insaight.service.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -20,33 +19,29 @@ public class UserController {
         this.userService = userService;
     }
 
-    // CREATE - Add a new user
-    @PostMapping
-    public ResponseEntity<UserResponse> createUser(
-            @RequestBody UserRequest request) {
-        var user = userService.createUser(
-                request.name(),
-                request.email(),
-                request.password()
-        );
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(UserResponse.from(user));
+    // Return the authenticated user's current database record.
+    @GetMapping("/me")
+    public ResponseEntity<UserResponse> getCurrentUser(Authentication authentication) {
+        UserResponse principal = currentUser(authentication);
+        return userService.getUserById(principal.userId())
+                .map(user -> ResponseEntity.ok(UserResponse.from(user)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    // READ - Get all users
+    // Account listing is not available to ordinary authenticated users.
     @GetMapping
-    public List<UserResponse> getAllUsers() {
-
-        return userService.getAllUsers()
-                .stream()
-                .map(UserResponse::from)
-                .toList();
+    public ResponseEntity<Void> getAllUsers() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
     // READ - Get user by ID
     @GetMapping("/{id}")
     public ResponseEntity<UserResponse> getUserById(
-            @PathVariable Integer id) {
+            @PathVariable Integer id,
+            Authentication authentication) {
+        if (!currentUser(authentication).userId().equals(id)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+        }
         return userService.getUserById(id)
             .map(user -> ResponseEntity.ok(
                     UserResponse.from(user)))
@@ -59,34 +54,27 @@ public class UserController {
     public ResponseEntity<UserResponse> updateUser(
             @PathVariable Integer id,
             @RequestBody UserUpdateRequest request) {
-
-        return userService.updateUser(
-                        id,
-                        request.name(),
-                        request.email())
-                .map(user -> ResponseEntity.ok(
-                        UserResponse.from(user)))
-                .orElseGet(() ->
-                        ResponseEntity.notFound().build());
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
     }
 
     // DELETE - Remove a user
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteUser(
             @PathVariable Integer id) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
 
-        if (userService.deleteUser(id)) {
-            return ResponseEntity.noContent().build();
+    private UserResponse currentUser(Authentication authentication) {
+        if (authentication == null || !(authentication.getPrincipal() instanceof UserResponse user)) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated user required");
         }
-
-        return ResponseEntity.notFound().build();
+        return user;
     }
 
     // ERROR - Handle invalid input
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleInvalidInput(
             IllegalArgumentException exception) {
-
         return ResponseEntity.badRequest()
                 .body(Map.of("error", exception.getMessage()));
     }
