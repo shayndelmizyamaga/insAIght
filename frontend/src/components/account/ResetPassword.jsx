@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import "./account.css";
+import { apiFetch } from "../../utils/api";
 
 function ResetPassword({ onNavigate }) {
   const [password, setPassword] = useState("");
@@ -35,9 +36,8 @@ function ResetPassword({ onNavigate }) {
 
     setLoading(true);
 
-    //API not setup
     try {
-      const response = await fetch("/api/auth/reset-password", {
+      const response = await apiFetch("/api/auth/reset-password", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
