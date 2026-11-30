@@ -6,6 +6,7 @@ import LoginIllustration from "./LoginIllustration";
 import LoginLamp from "./LoginLamp";
 import LoginCharacters from "./LoginCharacters";
 import LoginBackground from "./LoginBackground";
+import { apiFetch } from "../../utils/api";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -109,7 +110,7 @@ function Login({ onNavigate, onLogin }) {
     setLoading(true);
 
     try {
-      const response = await fetch("/api/auth/login", {
+      const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

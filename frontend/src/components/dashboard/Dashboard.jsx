@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { identifyWeakTopics } from "../../utils/weakTopics";
+import { apiFetch } from "../../utils/api";
 import "./Dashboard.css";
 
 const messages = [
@@ -251,8 +252,8 @@ function Dashboard({ user, theme, openedNotes, quizHistory, onStartStudying, onO
     async function loadNotes() {
       try {
         const [notesResponse, materialsResponse] = await Promise.all([
-          fetch("/note/api/getAllNotes", options),
-          fetch("/material/api/getAllMaterials", options),
+          apiFetch("/note/api/getAllNotes", options),
+          apiFetch("/material/api/getAllMaterials", options),
         ]);
         if (!notesResponse.ok || !materialsResponse.ok) throw new Error("Unable to load notes.");
 

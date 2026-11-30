@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import "./lesson.css";
+import { apiFetch } from "../../utils/api";
 
 function LessonInput({ onSubmitLesson, initialDraft }) {
   const [title, setTitle] = useState(initialDraft?.title || "");
@@ -26,7 +27,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
 
     const loadMaterials = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           "/material/api/getAllMaterials",
           { signal: controller.signal }
         );
@@ -75,7 +76,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     setEditError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/material/api/putMaterial?id=${materialId}`,
         {
           method: "PUT",
@@ -128,7 +129,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     setDeleteError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/material/api/deleteMaterial/${materialId}`,
         {
           method: "DELETE",
@@ -189,7 +190,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     setIsSaving(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "/material/api/postNewMaterial",
         {
           method: "POST",

@@ -19,20 +19,49 @@ import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
 import { gradeQuiz } from "./utils/scoring";
+import { apiFetch } from "./utils/api";
 
 function App() {
   // Detect password reset links
 // ORIGINAL CODE
-// const [page, setPage] = useState(() =>
-//   window.location.pathname === "/reset-password"
-//     ? "reset-password"
-//     : "login"
-// );
-// const [currentUser, setCurrentUser] = useState(null);
+  const [page, setPage] = useState(() =>
+  window.location.pathname === "/reset-password"
+      ? "reset-password"
+  : "login"
+  );
+  const [currentUser, setCurrentUser] = useState(null);
+  const [theme, setTheme] = useState(() => window.localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+  useEffect(() => {
+    if (window.location.pathname === "/reset-password") return;
+    apiFetch("/api/auth/session").then(async (response) => {
+      if (response.ok) {
+        setCurrentUser(await response.json());
+        setPage("dashboard");
+      }
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setCurrentUser(null);
+      setPage("login");
+      setLesson(null); setResult(null); setFinalizedNotes(null);
+      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setUserAnswers({});
+      setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
+      setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
+      setIsTargetedRetake(false);
+    };
+    window.addEventListener("insaight:session-expired", expireSession);
+    return () => window.removeEventListener("insaight:session-expired", expireSession);
+  }, []);
 
 
 // TEMPORARY — DASHBOARD UI DEVELOPMENT
-  const [page, setPage] = useState("dashboard");
+  /*const [page, setPage] = useState("dashboard");
 
   const [currentUser, setCurrentUser] = useState({
     firstName: "Student",
@@ -44,7 +73,7 @@ function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("insAIght-theme", theme);
-  }, [theme]);
+  }, [theme]); */
 
    // Handle browser navigation for reset links
   useEffect(() => {
@@ -108,7 +137,8 @@ function App() {
     }
   }, [currentUser, page]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* local state still clears */ }
     // Clear logged-in user
     setCurrentUser(null);
   
@@ -140,20 +170,6 @@ function App() {
   };
 
   
-  // FRONTEND DEMO ONLY - No backend connection
-  const handleSaveProfile = async (updatedProfile) => {
-    setCurrentUser((previous) => ({
-      ...previous,
-      ...updatedProfile,
-    }));
-  };
-
-    // FRONTEND DEMO ONLY - No password is saved
-  const handleChangePassword = async () => {
-    // Demo only: pretend the request completed.
-  };
-
-
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
@@ -290,7 +306,7 @@ function App() {
         ? `/note/api/putNote?id=${selectedNoteId}`
         : "/note/api/postNewNote";
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isExistingNote ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
@@ -428,8 +444,7 @@ function App() {
         {page === "profile" && (
           <EditProfile
             user={currentUser}
-            onSaveProfile={handleSaveProfile}
-            onChangePassword={handleChangePassword}
+            onProfileLoaded={setCurrentUser}
           />
         )}
 
