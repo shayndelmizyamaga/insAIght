@@ -6,6 +6,7 @@ import com.csit321g4.gith4ppens.insaight.repository.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AuthService {
@@ -26,6 +27,12 @@ public class AuthService {
             throw new IllegalArgumentException(
                 "Email and password are required"
             );
+        }
+
+        // BCrypt only considers up to 72 UTF-8 bytes. Reject longer input
+        // as invalid credentials before passing it to the encoder.
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new SecurityException("Invalid email or password");
         }
 
         String normalizedEmail =

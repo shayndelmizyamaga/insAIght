@@ -162,10 +162,22 @@
   color: #b42318;
 }
 
+.edit-profile-form .password-validation {
+  align-self: flex-start;
+  margin: -8px 0 0;
+  color: #b42318;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 :root[data-theme="dark"] .edit-profile-form .profile-success {
   color: #b9e3ae;
 }
 
 :root[data-theme="dark"] .edit-profile-form .profile-error {
+  color: #ffb4a9;
+}
+
+:root[data-theme="dark"] .edit-profile-form .password-validation {
   color: #ffb4a9;
 }

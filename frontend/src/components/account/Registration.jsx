@@ -97,6 +97,16 @@ function Registration({ onNavigate }) {
       return;
     }
 
+    if (password.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
+
+    if (new TextEncoder().encode(password).length > 72) {
+      setError("Password must be 72 UTF-8 bytes or fewer.");
+      return;
+    }
+
     if (!EMAIL_PATTERN.test(email.trim())) {
       setError("Please enter a valid email address.");
       return;
