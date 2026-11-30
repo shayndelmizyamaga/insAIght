@@ -136,3 +136,36 @@
     font-size: 28px;
   }
 }
+
+/* Profile feedback stays within its own card and follows the save action. */
+.edit-profile-form .profile-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  align-self: flex-end;
+  max-width: 100%;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.edit-profile-form .profile-success {
+  color: #356b3b;
+}
+
+.edit-profile-form .profile-success span {
+  flex: 0 0 auto;
+  font-weight: 700;
+}
+
+.edit-profile-form .profile-error {
+  color: #b42318;
+}
+
+:root[data-theme="dark"] .edit-profile-form .profile-success {
+  color: #b9e3ae;
+}
+
+:root[data-theme="dark"] .edit-profile-form .profile-error {
+  color: #ffb4a9;
+}

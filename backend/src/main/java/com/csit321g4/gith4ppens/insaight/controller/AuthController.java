@@ -9,10 +9,12 @@ import com.csit321g4.gith4ppens.insaight.dto.ResetPasswordRequest;
 import com.csit321g4.gith4ppens.insaight.service.AuthService;
 import com.csit321g4.gith4ppens.insaight.service.UserService;
 import com.csit321g4.gith4ppens.insaight.service.PasswordResetService;
+import com.csit321g4.gith4ppens.insaight.exception.DuplicateEmailException;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -166,14 +168,15 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> handleInvalidInput(
             IllegalArgumentException exception) {
 
-        if ("Email already registered".equals(exception.getMessage())) {
-            return ResponseEntity
-                .status(HttpStatus.CONFLICT)
-                .body(Map.of("error", exception.getMessage()));
-        }
-
         return ResponseEntity
             .badRequest()
+            .body(Map.of("error", exception.getMessage()));
+    }
+
+    @ExceptionHandler(DuplicateEmailException.class)
+    public ResponseEntity<Map<String, String>> handleDuplicateEmail(
+            DuplicateEmailException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
             .body(Map.of("error", exception.getMessage()));
     }
 
@@ -181,9 +184,24 @@ public class AuthController {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, String>> handleConstraintViolation(
             DataIntegrityViolationException exception) {
-
+        if (!isEmailUniqueViolation(exception)) throw exception;
         return ResponseEntity
             .status(HttpStatus.CONFLICT)
             .body(Map.of("error", "Email already registered"));
+    }
+
+    private boolean isEmailUniqueViolation(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof ConstraintViolationException violation) {
+                String constraint = violation.getConstraintName();
+                if (constraint != null && constraint.toLowerCase(java.util.Locale.ROOT).contains("email")) return true;
+            }
+            String message = cause.getMessage();
+            if (message != null) {
+                String lower = message.toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("email") && (lower.contains("unique") || lower.contains("duplicate"))) return true;
+            }
+        }
+        return false;
     }
 }

@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../utils/api";
 import "./editProfile.css";
 
@@ -13,12 +13,18 @@ function EditProfile({ user, onProfileLoaded }) {
   const [showPassword, setShowPassword] = useState(false);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
-  const [error, setError] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [passwordError, setPasswordError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const submissionInProgress = useRef(false);
+  const savedProfile = useRef({ name: "", email: "" });
 
   useEffect(() => {
     let active = true;
     setLoadingProfile(true);
-    setError("");
+    setProfileError("");
     setName("");
     setEmail("");
 
@@ -38,10 +44,15 @@ function EditProfile({ user, onProfileLoaded }) {
         if (!active) return;
         setName(profile.name || "");
         setEmail(profile.email || "");
+        savedProfile.current = {
+          name: profile.name || "",
+          email: profile.email || "",
+        };
+        setProfileLoaded(true);
         onProfileLoaded?.(profile);
       })
       .catch((err) => {
-        if (active) setError(err.message || "Unable to load profile.");
+        if (active) setProfileError(err.message || "Unable to load profile.");
       })
       .finally(() => {
         if (active) setLoadingProfile(false);
@@ -50,44 +61,78 @@ function EditProfile({ user, onProfileLoaded }) {
     return () => { active = false; };
   }, [onProfileLoaded]);
 
-  useEffect(() => {
-    setName(user?.name || "");
-    setEmail(user?.email || "");
-  }, [user]);
-
   // UPDATE NAME AND EMAIL
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!profileLoaded || submissionInProgress.current) return;
+    if (!hasProfileChanges) return;
+    setProfileError("");
+    setSuccess("");
 
-    if (!name.trim() || !email.trim()) {
-      setError("Please fill in all fields.");
+    const normalizedName = name.trim();
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedName || !normalizedEmail) {
+      setProfileError("Name and email are required.");
       return;
     }
-
-    setError("Profile updates are not available yet.");
+    if (normalizedName.length > 255 || normalizedEmail.length > 255) {
+      setProfileError("Name and email must be 255 characters or fewer.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      setProfileError("Enter a valid email address.");
+      return;
+    }
+    submissionInProgress.current = true;
+    setSaving(true);
+    try {
+      const response = await apiFetch("/api/users/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: normalizedName, email: normalizedEmail }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || body.message || `Unable to save profile (HTTP ${response.status}).`);
+      const savedName = body.name || "";
+      const savedEmail = body.email || "";
+      setName(savedName);
+      setEmail(savedEmail);
+      savedProfile.current = { name: savedName, email: savedEmail };
+      onProfileLoaded?.(body);
+      setSuccess("Profile updated successfully.");
+    } catch (err) {
+      setProfileError(err.message || "Unable to save profile.");
+    } finally {
+      submissionInProgress.current = false;
+      setSaving(false);
+    }
   };
+
+  const hasProfileChanges =
+    name.trim() !== savedProfile.current.name.trim() ||
+    email.trim().toLowerCase() !== savedProfile.current.email.trim().toLowerCase();
 
   // CHANGE PASSWORD
   const handleChangePassword = async (e) => {
     e.preventDefault();
-    setError("");
+    setPasswordError("");
 
     if (!currentPassword || !newPassword || !confirmPassword) {
-      setError("Please fill in all password fields.");
+      setPasswordError("Please fill in all password fields.");
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      setError("New passwords do not match.");
+      setPasswordError("New passwords do not match.");
       return;
     }
 
     if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
+      setPasswordError("New password must be at least 8 characters.");
       return;
     }
 
-    setError("Password changing is not available yet.");
+    setPasswordError("Password changing is not available yet.");
   };
 
   return (
@@ -106,8 +151,12 @@ function EditProfile({ user, onProfileLoaded }) {
           id="profile-name"
           type="text"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          disabled={loadingProfile}
+          onChange={(e) => {
+            setName(e.target.value);
+            setProfileError("");
+            setSuccess("");
+          }}
+          disabled={loadingProfile || saving}
           required
         />
 
@@ -116,14 +165,20 @@ function EditProfile({ user, onProfileLoaded }) {
           id="profile-email"
           type="email"
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          disabled={loadingProfile}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setProfileError("");
+            setSuccess("");
+          }}
+          disabled={loadingProfile || saving}
           required
         />
 
-        <button type="submit" disabled>
-          {loadingProfile ? "Loading..." : "Save Changes"}
+        <button type="submit" disabled={!profileLoaded || loadingProfile || saving || !hasProfileChanges}>
+          {loadingProfile ? "Loading..." : saving ? "Saving..." : "Save Changes"}
         </button>
+        {profileError && <p className="profile-feedback profile-error" role="alert">{profileError}</p>}
+        {success && <p className="profile-feedback profile-success" role="status"><span aria-hidden="true">✓</span>{success}</p>}
       </form>
 
       {/* PASSWORD SECTION */}
@@ -179,9 +234,9 @@ function EditProfile({ user, onProfileLoaded }) {
         >
           Change Password
         </button>
+        {passwordError && <p className="profile-feedback profile-error" role="alert">{passwordError}</p>}
       </form>
 
-      {error && <p className="profile-error" role="alert">{error}</p>}
     </main>
   );
 }
