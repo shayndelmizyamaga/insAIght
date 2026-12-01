@@ -419,7 +419,7 @@ function App() {
               setPage("input");
               return;
             }
-
+            
             setPage(destination);
           }}
         />
@@ -514,14 +514,14 @@ function App() {
           />
         )}
 
-        {/* K1: Quiz Generator */}
+        {/* K1: Quiz Generator OLD CODE
         {page === "quiz-gen" && (
           <QuizGenerator
             finalizedNotes={displayedResult}
             onQuizGenerated={handleQuizGenerated}
             onBack={handleBackToSummary}
           />
-        )}
+        )} */}
 
         {/* K2: Quiz Answering */}
         {page === "quiz-answer" && (
@@ -529,6 +529,17 @@ function App() {
             key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
             questions={quizQuestions}
             onSubmitQuiz={handleQuizSubmitted}
+          />
+        )}
+
+        {/* K1 / K6: Quiz Generator NEW CODE */}
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            userId={currentUser?.userId ?? null}
+            noteId={selectedNoteId}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
           />
         )}
 
