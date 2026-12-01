@@ -1,10 +1,11 @@
 
 import { useEffect, useState } from "react";
 import "./lesson.css";
+import { apiFetch } from "../../utils/api";
 
-function LessonInput({ onSubmitLesson }) {
-  const [title, setTitle] = useState("");
-  const [content, setContent] = useState("");
+function LessonInput({ onSubmitLesson, initialDraft }) {
+  const [title, setTitle] = useState(initialDraft?.title || "");
+  const [content, setContent] = useState(initialDraft?.content || "");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [materials, setMaterials] = useState([]);
@@ -26,7 +27,7 @@ function LessonInput({ onSubmitLesson }) {
 
     const loadMaterials = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           "/material/api/getAllMaterials",
           { signal: controller.signal }
         );
@@ -40,7 +41,7 @@ function LessonInput({ onSubmitLesson }) {
         if (!controller.signal.aborted) {
           setMaterials(data);
         }
-      } catch (err) {
+      } catch {
         if (!controller.signal.aborted) {
           setMaterialsError("Unable to load saved materials.");
         }
@@ -75,7 +76,7 @@ function LessonInput({ onSubmitLesson }) {
     setEditError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/material/api/putMaterial?id=${materialId}`,
         {
           method: "PUT",
@@ -128,7 +129,7 @@ function LessonInput({ onSubmitLesson }) {
     setDeleteError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `/material/api/deleteMaterial/${materialId}`,
         {
           method: "DELETE",
@@ -189,7 +190,7 @@ function LessonInput({ onSubmitLesson }) {
     setIsSaving(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         "/material/api/postNewMaterial",
         {
           method: "POST",
@@ -231,6 +232,7 @@ function LessonInput({ onSubmitLesson }) {
 
         {/* CREATE - Lesson input form */}
         <div className="lesson-editor">
+          {initialDraft?.message && <p role="status">{initialDraft.message}</p>}
           <form onSubmit={handleSubmit} noValidate>
             <div className="lesson-field">
               <label htmlFor="lesson-title">

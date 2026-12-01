@@ -1,4 +1,6 @@
 
+> **Note for Evaluation:** All Active development and future changes are located in the **[`develop` branch](https://github.com/shayndelmizyamaga/insAIght/tree/develop)**.
+
 # insAIght
 
 **Team Name:** Git H4ppens  

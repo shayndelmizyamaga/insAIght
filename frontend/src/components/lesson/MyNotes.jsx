@@ -1,6 +1,7 @@
 
 import { useEffect, useState } from "react";
 import "./myNotes.css";
+import { apiFetch } from "../../utils/api";
 
 function MyNotes({ onOpenNote }) {
   const [notes, setNotes] = useState([]);
@@ -16,10 +17,10 @@ function MyNotes({ onOpenNote }) {
       try {
         const [notesResponse, materialsResponse] =
           await Promise.all([
-            fetch("/note/api/getAllNotes", {
+            apiFetch("/note/api/getAllNotes", {
               signal: controller.signal,
             }),
-            fetch("/material/api/getAllMaterials", {
+            apiFetch("/material/api/getAllMaterials", {
               signal: controller.signal,
             }),
           ]);
@@ -71,7 +72,7 @@ function MyNotes({ onOpenNote }) {
     setError("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `note/api/deleteNote/${noteId}`,
         {
           method: "DELETE",

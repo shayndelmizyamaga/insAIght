@@ -1,11 +1,13 @@
-
 import { useEffect, useState } from "react";
 
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
 import EditProfile from "./components/account/EditProfile";
+import ForgotPassword from "./components/account/ForgotPassword";
+import ResetPassword from "./components/account/ResetPassword";
 
 import Dashboard from "./components/dashboard/Dashboard";
+import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
@@ -16,15 +18,88 @@ import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
+import { gradeQuiz } from "./utils/scoring";
+import { apiFetch } from "./utils/api";
 
 function App() {
-  const [page, setPage] = useState("login");
+  // Detect password reset links
+// ORIGINAL CODE
+  const [page, setPage] = useState(() =>
+  window.location.pathname === "/reset-password"
+      ? "reset-password"
+  : "login"
+  );
   const [currentUser, setCurrentUser] = useState(null);
-  const [theme, setTheme] = useState(() => localStorage.getItem("insAIght-theme") || "light");
+  const [theme, setTheme] = useState(() => window.localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+  useEffect(() => {
+    if (window.location.pathname === "/reset-password") return;
+    apiFetch("/api/auth/session").then(async (response) => {
+      if (response.ok) {
+        setCurrentUser(await response.json());
+        setPage("dashboard");
+      }
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setCurrentUser(null);
+      setPage("login");
+      setLesson(null); setResult(null); setFinalizedNotes(null);
+      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setUserAnswers({});
+      setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
+      setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
+      setIsTargetedRetake(false);
+    };
+    window.addEventListener("insaight:session-expired", expireSession);
+    return () => window.removeEventListener("insaight:session-expired", expireSession);
+  }, []);
+
+
+// TEMPORARY — DASHBOARD UI DEVELOPMENT
+  /*const [page, setPage] = useState("dashboard");
+
+  const [currentUser, setCurrentUser] = useState({
+    firstName: "Student",
+    username: "student"
+  });
+
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("insAIght-theme") || "light");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("insAIght-theme", theme);
-  }, [theme]);
+  }, [theme]); */
+
+   // Handle browser navigation for reset links
+  useEffect(() => {
+    const handlePopState = () => {
+      setPage(
+        window.location.pathname === "/reset-password"
+          ? "reset-password"
+          : "login"
+      );
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  // Navigate between authentication pages
+  const handleAuthNavigate = (destination) => {
+    if (window.location.pathname === "/reset-password") {
+      window.history.pushState({}, "", "/");
+    }
+
+    setPage(destination);
+  };
 
   const [lesson, setLesson] = useState(null);
   const [result, setResult] = useState(null);
@@ -35,6 +110,13 @@ function App() {
   const [summaryOrigin, setSummaryOrigin] = useState("input");
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState(null);
+  const [openedNotes, setOpenedNotes] = useState({});
+  const [quizHistory, setQuizHistory] = useState([]);
+  const [lessonDraft, setLessonDraft] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   const displayedResult = finalizedNotes || result;
   
@@ -47,13 +129,16 @@ function App() {
     if (
       !currentUser &&
       page !== "login" &&
-      page !== "register"
+      page !== "register" &&
+      page !== "forgot-password" &&
+      page !== "reset-password"
     ) {
       setPage("login");
     }
   }, [currentUser, page]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* local state still clears */ }
     // Clear logged-in user
     setCurrentUser(null);
   
@@ -71,6 +156,9 @@ function App() {
     setSummaryOrigin("input");
     setSelectedNoteId(null);
     setSelectedMaterialId(null);
+    setOpenedNotes({});
+    setQuizHistory([]);
+    setLessonDraft(null);
   
     // Clear quiz data
     setQuizQuestions([]);
@@ -82,20 +170,6 @@ function App() {
   };
 
   
-  // FRONTEND DEMO ONLY - No backend connection
-  const handleSaveProfile = async (updatedProfile) => {
-    setCurrentUser((previous) => ({
-      ...previous,
-      ...updatedProfile,
-    }));
-  };
-
-    // FRONTEND DEMO ONLY - No password is saved
-  const handleChangePassword = async () => {
-    // Demo only: pretend the request completed.
-  };
-
-
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
@@ -105,6 +179,7 @@ function App() {
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
+    setLessonDraft(null);
     setLesson(submittedLesson);
     setResult(null);
     setFinalizedNotes(null);
@@ -182,6 +257,11 @@ function App() {
   const handleOpenNote = (note, material) => {
     const keyPoints = note.keyPoints || "";
 
+    if (currentUser?.userId != null && material?.userId === currentUser.userId) {
+      const openedAt = Date.now();
+      setOpenedNotes((previous) => ({ ...previous, [note.noteId]: openedAt }));
+    }
+
     setResult({
       title: material?.title || "Untitled Lesson",
       summary: note.summary,
@@ -226,7 +306,7 @@ function App() {
         ? `/note/api/putNote?id=${selectedNoteId}`
         : "/note/api/postNewNote";
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isExistingNote ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
@@ -271,6 +351,10 @@ function App() {
 
   // K2 / J1 / J2 / J3: Quiz submitted
   const handleQuizSubmitted = (answers) => {
+    const attempt = gradeQuiz(quizQuestions, answers);
+    if (attempt.total > 0) {
+      setQuizHistory((previous) => [...previous, attempt]);
+    }
     setUserAnswers(answers);
     setPage("results");
   };
@@ -295,18 +379,27 @@ function App() {
     setPage("quiz-answer");
   };
 
-
+  // Pages that should not display the Sidebar
+  const authPages = [
+    "login",
+    "register",
+    "forgot-password",
+    "reset-password",
+  ];
+  const isStudyPage = !authPages.includes(page);
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      {page !== "login" && page !== "register" && (
+    <div className={isStudyPage ? "study-app" : undefined} style={{ minHeight: "100vh" }}>
+      {isStudyPage && (
         <Sidebar
+          header={<Header isDashboard={page === "dashboard"} />}
           page={page === "notes" ? "summary" : page}
           user={currentUser}
           onLogout={handleLogout}
           onEditProfile={() => setPage("profile")}
           theme={theme}
-          onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
+          onToggleTheme={() => 
+            setTheme(theme === "light" ? "dark" : "light")}
           onNavigate={(destination) => {
             if (destination === "summary") {
               setPage("notes");
@@ -332,20 +425,26 @@ function App() {
         />
       )}
 
-      <main style={{ flex: 1, minWidth: 0 }}>
-
+      <div className={isStudyPage ? "study-content" : undefined}>
         {page === "dashboard" && (
           <Dashboard
             user={currentUser}
+            theme={theme}
+            openedNotes={openedNotes}
+            quizHistory={quizHistory}
+            onOpenNote={handleOpenNote}
             onStartStudying={() => setPage("input")}
+            onUseMaterial={(draft) => {
+              setLessonDraft(draft);
+              setPage("input");
+            }}
           />
         )}
 
         {page === "profile" && (
           <EditProfile
             user={currentUser}
-            onSaveProfile={handleSaveProfile}
-            onChangePassword={handleChangePassword}
+            onProfileLoaded={setCurrentUser}
           />
         )}
 
@@ -358,13 +457,31 @@ function App() {
         {/* C1: Lesson Input */}
         {page === "input" && (
           <LessonInput
+            initialDraft={lessonDraft}
             onSubmitLesson={handleLessonSubmit}
           />
         )}
 
-        {page === "login" && <Login onNavigate={setPage} onLogin={handleLogin} />}
+        {page === "login" && (
+          <Login
+            onNavigate={handleAuthNavigate}
+            onLogin={handleLogin}
+          />
+        )}
 
-        {page === "register" && <Registration onNavigate={setPage} />}
+        {/* Registration */}
+        {page === "register" && (
+          <Registration onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "forgot-password" && (
+          <ForgotPassword onNavigate={handleAuthNavigate} />
+        )}
+
+                {/* Reset Password */}
+        {page === "reset-password" && (
+          <ResetPassword onNavigate={handleAuthNavigate} />
+        )}
 
         {page === "summary" && (
           <LessonSummary
@@ -436,7 +553,7 @@ function App() {
             isTargetedRetake={isTargetedRetake}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

@@ -16,7 +16,7 @@ import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 
 @Entity
-@Table(name = "tblquestion")
+@Table(name = "question")
 public class QuestionEntity {
 
     @Id
@@ -30,7 +30,7 @@ public class QuestionEntity {
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(
-        name = "tblquestion_options",
+        name = "question_options",
         joinColumns = @JoinColumn(name = "question_id")
     )
     @OrderColumn(name = "option_index")
