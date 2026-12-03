@@ -1,11 +1,66 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./lesson.css";
 import { apiFetch } from "../../utils/api";
+
+const MAX_IMPORT_BYTES = 10_000_000;
+const IMPORT_EXTENSION = /\.(txt|pdf)$/i;
+
+function formatImportSize(bytes) {
+  if (bytes < 1_000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${(bytes / 1_000_000).toFixed(2)} MB`;
+}
+
+async function readPdfText(file, signal) {
+  const [pdfjs, { default: workerUrl }, buffer] = await Promise.all([
+    import("pdfjs-dist"),
+    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+    file.arrayBuffer(),
+  ]);
+  signal.throwIfAborted();
+
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+  const cancel = () => {
+    void task.destroy().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      signal.throwIfAborted();
+      const page = await pdf.getPage(pageNumber);
+      const { items } = await page.getTextContent();
+      const pageText = items
+        .map((item) => item.str === undefined ? "" : item.str + (item.hasEOL ? "\n" : ""))
+        .join("")
+        .trim();
+      if (pageText) pages.push(pageText);
+    }
+    return pages.join("\n\n");
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (!signal.aborted) await task.destroy();
+  }
+}
 
 function LessonInput({ onSubmitLesson, initialDraft }) {
   const [title, setTitle] = useState(initialDraft?.title || "");
   const [content, setContent] = useState(initialDraft?.content || "");
+  const importDialog = useRef(null);
+  const importButton = useRef(null);
+  const browseButton = useRef(null);
+  const fileInput = useRef(null);
+  const importRequest = useRef(null);
+  const dragDepth = useRef(0);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importSuccess, setImportSuccess] = useState("");
   const [error, setError] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [materials, setMaterials] = useState([]);
@@ -20,6 +75,10 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
   // DELETE - New states
   const [deletingId, setDeletingId] = useState(null);
   const [deleteError, setDeleteError] = useState("");
+
+  useEffect(() => () => {
+    importRequest.current?.abort();
+  }, []);
 
   // READ - Load saved materials from Spring Boot
   useEffect(() => {
@@ -171,6 +230,94 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     }
   };
 
+  const openImportDialog = () => {
+    importDialog.current.showModal();
+    browseButton.current.focus();
+  };
+
+  const closeImportDialog = () => {
+    importRequest.current?.abort();
+    importRequest.current = null;
+    dragDepth.current = 0;
+    setSelectedFile(null);
+    setIsDraggingFile(false);
+    setIsImporting(false);
+    setImportError("");
+    importDialog.current.close();
+    importButton.current.focus();
+  };
+
+  const selectImportFile = (files) => {
+    if (!files.length || importRequest.current) return;
+
+    const [file] = files;
+    let message = "";
+    if (files.length > 1) {
+      message = "Choose one file at a time.";
+    } else if (!IMPORT_EXTENSION.test(file.name)) {
+      message = "Choose a .TXT or .PDF file.";
+    } else if (file.size > MAX_IMPORT_BYTES) {
+      message = "This file is larger than 10 MB. Choose a smaller file.";
+    } else if (file.size === 0) {
+      message = "This file is empty. Choose a file that contains lesson text.";
+    }
+
+    setSelectedFile(message ? null : file);
+    setImportError(message);
+  };
+
+  const handleImportFile = async () => {
+    if (!selectedFile || importRequest.current) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    importRequest.current = controller;
+    setIsImporting(true);
+    setImportError("");
+    setImportSuccess("");
+
+    const isPdf = /\.pdf$/i.test(selectedFile.name);
+    try {
+      const text = isPdf
+        ? await readPdfText(selectedFile, signal)
+        : await selectedFile.text();
+      if (signal.aborted) return;
+
+      if (!text.trim()) {
+        setImportError(isPdf
+          ? "This PDF has no extractable text. Scanned and image-only PDFs are unsupported."
+          : "This TXT file contains no lesson text.");
+        return;
+      }
+
+      const suggestedTitle = selectedFile.name.replace(IMPORT_EXTENSION, "").trim();
+      if (
+        ((suggestedTitle && title) || content) &&
+        !window.confirm("Replace the existing lesson fields with this file’s title and text?")
+      ) {
+        return;
+      }
+
+      if (suggestedTitle) setTitle(suggestedTitle);
+      setContent(text);
+      setError("");
+      setImportSuccess("File imported. Review the lesson title and content before submitting.");
+      closeImportDialog();
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error.name === "PasswordException") {
+        setImportError("This PDF is password-protected. Choose an unlocked copy.");
+      } else {
+        setImportError(`Could not read this ${isPdf ? "PDF" : "TXT"} file. Try another file.`);
+      }
+    } finally {
+      if (importRequest.current === controller) {
+        importRequest.current = null;
+        setIsImporting(false);
+      }
+    }
+  };
+
   // CREATE - Submit new lesson material
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -252,9 +399,22 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
             </div>
 
             <div className="lesson-field">
-              <label htmlFor="lesson-content">
-                Lesson Content
-              </label>
+              <div className="lesson-content-header">
+                <label htmlFor="lesson-content">
+                  Lesson Content
+                </label>
+                <button
+                  ref={importButton}
+                  type="button"
+                  className="lesson-import-button"
+                  aria-haspopup="dialog"
+                  onClick={openImportDialog}
+                >
+                  Import Files
+                </button>
+              </div>
+
+              <div className="lesson-import-status" role="status">{importSuccess}</div>
 
               <textarea
                 id="lesson-content"
@@ -288,6 +448,119 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
             </div>
           </form>
         </div>
+
+        <dialog
+          ref={importDialog}
+          className="lesson-import-dialog"
+          aria-labelledby="lesson-import-title"
+          aria-describedby="lesson-import-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeImportDialog();
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (event.dataTransfer.files.length) event.preventDefault();
+          }}
+        >
+          <div className="lesson-import-header">
+            <h2 id="lesson-import-title">Import lesson files</h2>
+            <button
+              type="button"
+              className="lesson-import-close"
+              aria-label="Close import dialog"
+              onClick={closeImportDialog}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+          <p id="lesson-import-description" className="lesson-import-description">
+            Fill in your lesson from a text file or a PDF with selectable text.
+          </p>
+
+          <div
+            className={`lesson-import-dropzone${isDraggingFile ? " is-dragging" : ""}`}
+            onDragEnter={(event) => {
+              if (isImporting || !event.dataTransfer.types.includes("Files")) return;
+              dragDepth.current += 1;
+              setIsDraggingFile(true);
+            }}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = isImporting ? "none" : "copy";
+            }}
+            onDragLeave={() => {
+              dragDepth.current = Math.max(0, dragDepth.current - 1);
+              if (!dragDepth.current) setIsDraggingFile(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              dragDepth.current = 0;
+              setIsDraggingFile(false);
+              selectImportFile(event.dataTransfer.files);
+            }}
+          >
+            <svg className="lesson-import-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+            </svg>
+            <p>Drag and drop your file here</p>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".txt,.pdf"
+              hidden
+              disabled={isImporting}
+              onChange={(event) => {
+                selectImportFile(event.currentTarget.files);
+                event.currentTarget.value = "";
+              }}
+            />
+            <button
+              ref={browseButton}
+              type="button"
+              className="lesson-import-button"
+              onClick={() => fileInput.current.click()}
+              disabled={isImporting}
+              aria-describedby="lesson-import-formats"
+            >
+              Browse Files
+            </button>
+            <small id="lesson-import-formats">.TXT and .PDF · Maximum 10 MB</small>
+          </div>
+
+          <div className="lesson-import-selection" role="status">
+            {selectedFile && (
+              <div className="lesson-import-file">
+                <span>{selectedFile.name}</span>
+                <span>{formatImportSize(selectedFile.size)}</span>
+              </div>
+            )}
+            {isImporting && <p className="lesson-import-status">Extracting lesson text…</p>}
+          </div>
+          {importError && (
+            <p className="lesson-error lesson-import-error" role="alert">{importError}</p>
+          )}
+
+          <div className="lesson-import-actions">
+            <button type="button" className="lesson-import-button" onClick={closeImportDialog}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="lesson-import-button lesson-import-primary"
+              onClick={handleImportFile}
+              disabled={!selectedFile}
+              aria-disabled={isImporting || !selectedFile}
+            >
+              Import File
+            </button>
+          </div>
+        </dialog>
 
         {/* READ, UPDATE, DELETE - Saved materials */}
         <div
