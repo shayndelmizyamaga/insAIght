@@ -1,6 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { generateQuizFromNotes } from './quizService';
 import './quizGenerator.css';
+
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
  * UI component allowing students to configure and trigger AI quiz generation
@@ -15,37 +17,46 @@ export default function QuizGenerator({
 }) {
   const [numQuestions, setNumQuestions] = useState(5);
   const [questionType, setQuestionType] = useState('multiple-choice');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const abortRef = useRef(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [statusLogs, setStatusLogs] = useState([]);
 
-  // Cancels any pending AI generation request if the user navigates away
-  useEffect(() => () => abortRef.current?.abort(), []);
+  const handleGenerate = async (e) => {
+    e.preventDefault();
+    setIsGenerating(true);
+    setStatusLogs(["Connecting to quiz generator..."]);
 
-  const handleGenerate = async () => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-
-    setLoading(true);
-    setError('');
-
+    let hasFailureStatus = false;
     try {
+      const notes = typeof finalizedNotes === 'string'
+        ? finalizedNotes
+        : [
+            finalizedNotes?.summary,
+            ...(finalizedNotes?.keyPoints || []),
+          ].filter(Boolean).join("\n");
       const questions = await generateQuizFromNotes(
-        finalizedNotes,
-        numQuestions,
-        controller.signal,
-        { userId, noteId, questionType }
+        {
+          userId,
+          noteId,
+          title: finalizedNotes?.title || "Generated Quiz",
+          notes,
+          numQuestions,
+        },
+        (newStatus) => {
+          if (/failed|fallback|error/i.test(newStatus)) {
+            hasFailureStatus = true;
+          }
+          setStatusLogs((prev) => [...prev, newStatus]);
+        }
       );
+
+      await delay(hasFailureStatus ? 5000 : 600);
+      setIsGenerating(false);
       onQuizGenerated(questions);
     } catch (err) {
-      if (err.name !== 'AbortError') {
-        setError(err.message || 'Failed to generate quiz from notes.');
-      }
-    } finally {
-      if (!controller.signal.aborted) {
-        setLoading(false);
-      }
+      const message = err instanceof Error ? err.message : String(err);
+      setStatusLogs((prev) => [...prev, `Error: ${message}`]);
+      await delay(5000);
+      setIsGenerating(false);
     }
   };
 
@@ -69,7 +80,15 @@ export default function QuizGenerator({
           : 'Using current lesson summary.'}
       </div>
 
-      {error && <div className="error-banner">{error}</div>}
+      {statusLogs.length > 0 && (
+        <div className="quiz-status-feed" role="status" aria-live="polite">
+          {statusLogs.map((msg, idx) => (
+            <p key={idx} className={msg.includes("failed!") ? "status-fail" : "status-step"}>
+              {msg}
+            </p>
+          ))}
+        </div>
+      )}
 
       <div className="form-group">
         <label className="form-label">Number of Questions (1 - 10):</label>
@@ -96,89 +115,9 @@ export default function QuizGenerator({
         </select>
       </div>
 
-      <button onClick={handleGenerate} disabled={loading} className="btn-primary">
-        {loading ? 'Processing Notes with AI...' : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
+      <button onClick={handleGenerate} disabled={isGenerating} className="btn-primary">
+        {isGenerating ? 'Processing Notes with AI...' : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
       </button>
     </div>
   );
 }
-
-// import React, { useState } from 'react';
-// import { generateQuizFromNotes } from './quizService';
-// import './quizGenerator.css';
-
-// export default function QuizGenerator({ finalizedNotes, onQuizGenerated, onBack }) {
-//   const [numQuestions, setNumQuestions] = useState(5);
-//   const [questionType, setQuestionType] = useState('multiple-choice');
-//   const [loading, setLoading] = useState(false);
-//   const [error, setError] = useState('');
-
-//   const handleGenerate = async () => {
-//     setLoading(true);
-//     setError('');
-
-//     const controller = new AbortController();
-
-//     try {
-//       const questions = await generateQuizFromNotes(finalizedNotes, numQuestions, controller.signal);
-//       onQuizGenerated(questions);
-//     } catch (err) {
-//       if (err.message !== 'Generation aborted') {
-//         setError(err.message || 'Failed to generate quiz from notes.');
-//       }
-//     } finally {
-//       setLoading(false);
-//     }
-//   };
-
-//   return (
-//     <div className="quiz-card">
-//       <div className="quiz-card-header">
-//         <h2>Generate Quiz from Notes</h2>
-//         {onBack && (
-//           <button onClick={onBack} className="btn-secondary">
-//             Back to Notes
-//           </button>
-//         )}
-//       </div>
-
-//       <div className="source-preview">
-//         <strong>Source Material: </strong> 
-//         {finalizedNotes 
-//           ? (typeof finalizedNotes === 'string' ? finalizedNotes.slice(0, 100) : 'Finalized lesson notes ready.') 
-//           : 'Using current lesson summary.'}
-//       </div>
-
-//       {error && <div className="error-banner">{error}</div>}
-
-//       <div className="form-group">
-//         <label className="form-label">Number of Questions (1 - 10):</label>
-//         <input 
-//           type="number" 
-//           min={1} 
-//           max={10} 
-//           value={numQuestions} 
-//           onChange={(e) => setNumQuestions(Math.max(1, Math.min(10, Number(e.target.value))))} 
-//           className="form-control"
-//         />
-//       </div>
-
-//       <div className="form-group">
-//         <label className="form-label">Question Type</label>
-//         <select 
-//           value={questionType} 
-//           onChange={(e) => setQuestionType(e.target.value)} 
-//           className="form-control"
-//         >
-//           <option value="multiple-choice">Multiple Choice</option>
-//           <option value="true-false">True / False</option>
-//           <option value="mixed">Mixed Types</option>
-//         </select>
-//       </div>
-
-//       <button onClick={handleGenerate} disabled={loading} className="btn-primary">
-//         {loading ? 'Processing Notes with AI...' : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
-//       </button>
-//     </div>
-//   );
-// }

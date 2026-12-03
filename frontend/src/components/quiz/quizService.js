@@ -1,154 +1,80 @@
-/**
- * Sends finalized study notes to the Spring Boot backend (/quiz/api/generate),
- * which invokes Google Gemini AI, persists the quiz and questions to MySQL,
- * and returns the validated questions
- *
- * @param {string|object} finalizedNotes - The student's finalized summary and key points
- * @param {number} numQuestions - Number of questions to generate (1 to 10)
- * @param {AbortSignal} signal - Optional abort signal to cancel in-flight requests
- * @param {object} context - Additional metadata (userId, noteId, questionType)
- * @returns {Promise<Array>} Validated array of quiz question objects
- */
+import { apiFetch } from "../../utils/api";
+import quizTemplates from "./quizTemplates.json";
 
-export async function generateQuizFromNotes(
-  finalizedNotes,
-  numQuestions = 5,
-  signal,
-  { userId = null, noteId = null, questionType = "multiple-choice" } = {}
-) {
-  if (!finalizedNotes) {
-    throw new Error("No finalized notes available to generate quiz.");
-  }
+export async function generateQuizWithProgress(payload, onStatus = () => {}) {
+  try {
+    const response = await apiFetch("/quiz/api/generate-stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(payload),
+    });
 
-  // Extracts a clean title and combined notes text (summary + key points)
-  let title = "Generated Quiz";
-  let notesText = "";
+    if (!response.ok || !response.body) {
+      throw new Error(`Server returned HTTP ${response.status}`);
+    }
 
-  if (typeof finalizedNotes === "string") {
-    notesText = finalizedNotes;
-  } else if (typeof finalizedNotes === "object") {
-    title = finalizedNotes.title || "Generated Quiz";
-    const keyPointsText = Array.isArray(finalizedNotes.keyPoints)
-      ? finalizedNotes.keyPoints.join("\n")
-      : "";
-    notesText = [finalizedNotes.summary, keyPointsText]
-      .filter(Boolean)
-      .join("\n\n");
-  }
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let currentEvent = "message";
+    let generatedQuestions = null;
 
-  // Sends a request to Spring Boot QuizController
-  const response = await fetch("/quiz/api/generate", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    signal,
-    body: JSON.stringify({
-      userId,
-      noteId,
-      title,
-      notes: notesText,
-      numQuestions: Math.max(1, Math.min(10, Number(numQuestions) || 5)),
-      questionType,
-    }),
-  });
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
 
-  // if (!response.ok) {
-  //   const errorText = await response.text().catch(() => "");
-  //   throw new Error(
-  //     errorText || `Failed to generate quiz (HTTP ${response.status}).`
-  //   );
-  // }
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
 
-  if (!response.ok) {
-    const errorText = await response.text().catch(() => "");
-    let cleanMessage = `Failed to generate quiz (HTTP ${response.status}).`;
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          const data = line.slice(5).trim();
+          if (!data) continue;
 
-    if (errorText) {
-      try {
-        // If the server returned a JSON error payload, extract only the short message
-        const parsed = JSON.parse(errorText);
-        cleanMessage = parsed.message || parsed.error || cleanMessage;
-      } catch {
-        // Plain-text error returned by QuizController's @ExceptionHandler
-        cleanMessage = errorText;
+          if (currentEvent === "status") {
+            onStatus(data);
+          } else if (currentEvent === "complete") {
+            generatedQuestions = JSON.parse(data);
+          } else if (currentEvent === "error") {
+            throw new Error(data);
+          }
+        } else if (line === "") {
+          currentEvent = "message";
+        }
       }
     }
 
-    throw new Error(cleanMessage);
+    if (generatedQuestions && generatedQuestions.length > 0) {
+      return generatedQuestions;
+    }
+    throw new Error("Stream ended without quiz questions.");
+  } catch (err) {
+    console.warn("Streaming quiz generation failed, falling back to local template:", err);
+    onStatus("Server connection failed! Falling back to local quiz template...");
+    return buildClientTemplateFallback(payload.notes, payload.numQuestions || 5);
   }
-
-  const generatedQuestions = await response.json();
-
-  // Validate that the returned array matches the frontend quiz player schema
-  const isValid =
-    Array.isArray(generatedQuestions) &&
-    generatedQuestions.length > 0 &&
-    generatedQuestions.every(
-      (q) =>
-        q.id !== undefined &&
-        q.topic &&
-        q.question &&
-        Array.isArray(q.options) &&
-        q.correctAnswer !== undefined
-    );
-
-  if (!isValid) {
-    throw new Error("Returned quiz questions failed schema validation.");
-  }
-
-  return generatedQuestions;
 }
 
-// import quizTemplates from './quizTemplates.json';
+export function generateQuizFromNotes(payload, onStatus) {
+  return generateQuizWithProgress(payload, onStatus);
+}
 
-// /**
-//  * Service to generate dynamic quiz questions based on notes and dynamic count selection.
-//  */
-// export async function generateQuizFromNotes(finalizedNotes, numQuestions = 5, signal) {
-//   await new Promise((resolve) => setTimeout(resolve, 1000));
-
-//   if (signal?.aborted) {
-//     throw new Error("Generation aborted");
-//   }
-
-//   if (!finalizedNotes) {
-//     throw new Error("No finalized notes available to generate quiz.");
-//   }
-
-//   let rawText = "";
-//   if (typeof finalizedNotes === 'string') {
-//     rawText = finalizedNotes;
-//   } else if (typeof finalizedNotes === 'object') {
-//     rawText = finalizedNotes.summary || finalizedNotes.title || JSON.stringify(finalizedNotes);
-//   }
-
-//   const snippet = rawText.length > 60 ? rawText.slice(0, 60) + '...' : rawText;
-
-//   const count = Math.max(1, Math.min(10, numQuestions));
-//   const generatedQuestions = [];
-
-//   for (let i = 0; i < count; i++) {
-//     const template = quizTemplates[i % quizTemplates.length];
-//     const cycleNum = Math.floor(i / quizTemplates.length) + 1;
-    
-//     generatedQuestions.push({
-//       id: i + 1,
-//       topic: cycleNum > 1 ? `${template.topic} ${cycleNum}` : template.topic,
-//       question: template.questionTemplate.replace('{snippet}', snippet),
-//       options: [...template.options],
-//       correctAnswer: template.correctAnswer
-//     });
-//   }
-
-//   // Schema Validation
-//   const isValid = generatedQuestions.every(
-//     (q) => q.id && q.topic && q.question && Array.isArray(q.options) && q.correctAnswer !== undefined
-//   );
-
-//   if (!isValid) {
-//     throw new Error("Returned quiz questions failed schema validation.");
-//   }
-
-//   return generatedQuestions;
-// }
+function buildClientTemplateFallback(notes, count) {
+  const snippet = (notes || "your study notes").trim().slice(0, 70);
+  return Array.from({ length: count }, (_, i) => {
+    const tpl = quizTemplates[i % quizTemplates.length];
+    return {
+      id: i + 1,
+      topic: tpl.topic,
+      question: tpl.questionTemplate.replace("{snippet}", `"${snippet}..."`),
+      options: [...tpl.options],
+      correctAnswer: tpl.correctAnswer ?? 0,
+    };
+  });
+}

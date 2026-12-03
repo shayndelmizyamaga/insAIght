@@ -4,15 +4,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class AiQuizGeneratorService {
+
+    private static final Logger logger = LoggerFactory.getLogger(AiQuizGeneratorService.class);
 
     @Value("${gemini.api.key:}")
     private String apiKey;
@@ -40,9 +45,15 @@ public class AiQuizGeneratorService {
     private record GeminiResponse(List<Candidate> candidates) {}
     private record Candidate(Content content) {}
 
-    public List<GeneratedQuestion> generateQuestionsFromNotes(String sourceNotes, int numQuestions) {
+    public List<GeneratedQuestion> generateQuestionsFromNotes(
+        String sourceNotes,
+        int numQuestions,
+        java.util.function.Consumer<String> statusCallback) {
+
         if (apiKey == null || apiKey.isBlank() || apiKey.equals("YOUR_GEMINI_API_KEY_HERE") || apiKey.equals("redacted")) {
-            throw new IllegalStateException("AI service is not configured. Check gemini.api.key in application-local.properties.");
+            logger.warn("Gemini quiz generation skipped because no valid API key is configured.");
+            statusCallback.accept("AI API key not configured... failed!");
+            throw new IllegalStateException("AI service is not configured.");
         }
         if (sourceNotes == null || sourceNotes.isBlank()) {
             throw new IllegalArgumentException("Please finalize some study notes before generating a quiz.");
@@ -60,16 +71,31 @@ public class AiQuizGeneratorService {
             .map(String::trim)
             .filter(s -> !s.isBlank())
             .toList();
+        if (models.isEmpty()) {
+            logger.warn("Gemini quiz generation skipped because no models are configured.");
+            throw new IllegalStateException("No Gemini models are configured.");
+        }
 
         Exception lastException = null;
 
-        for (String model : models) {
+        for (int i = 0; i < models.size(); i++) {
+            String model = models.get(i);
             String endpointUrl = baseUrl + "/" + model + ":generateContent";
             int attemptsForModel = 2;
 
+            statusCallback.accept(i == 0
+                ? "Generating quiz with " + model + "..."
+                : "Using another model (" + model + ")...");
+
             for (int attempt = 1; attempt <= attemptsForModel; attempt++) {
                 try {
-                    System.out.println("[Gemini AI] Trying model '" + model + "' (Attempt " + attempt + "/" + attemptsForModel + ")...");
+                    logger.info(
+                        "Sending quiz-generation request to Gemini model '{}' (attempt {}/{}, {} questions).",
+                        model,
+                        attempt,
+                        attemptsForModel,
+                        count
+                    );
                     GeminiResponse response = restClient.post()
                         .uri(endpointUrl)
                         .header("x-goog-api-key", apiKey)
@@ -81,39 +107,80 @@ public class AiQuizGeneratorService {
                     String rawJson = extractTextFromResponse(response);
                     List<GeneratedQuestion> validated = parseAndValidateQuestions(rawJson, count);
 
-                    System.out.println("[Gemini AI] Success with '" + model + "' (" + validated.size() + " questions).");
+                    logger.info(
+                        "Gemini model '{}' returned {} valid quiz questions.",
+                        model,
+                        validated.size()
+                    );
+                    statusCallback.accept("Quiz generated with " + model + "!");
                     return validated;
 
                 } catch (Exception e) {
                     lastException = e;
-                    String errMsg = e.getMessage() != null ? e.getMessage() : "";
-                    System.err.println("[Gemini AI Warn] Model '" + model + "' attempt " + attempt + " failed: " + errMsg);
-
-                    // Invalid key: fail immediately so Tier 2 template fallback takes over
-                    if (errMsg.contains("400") || errMsg.contains("403") || errMsg.contains("API_KEY_INVALID")) {
+                    logger.warn(
+                        "Gemini request failed for model '{}' (attempt {}/{}): {}.",
+                        model,
+                        attempt,
+                        attemptsForModel,
+                        failureDescription(e)
+                    );
+                    if (isAuthenticationFailure(e)) {
+                        statusCallback.accept("Authentication failed!");
                         throw new RuntimeException("AI authentication failed.", e);
                     }
 
-                    // Model not found or quota exhausted: skip straight to next model in list
-                    if (errMsg.contains("404") || errMsg.contains("NOT_FOUND")
-                            || errMsg.contains("429") || errMsg.contains("RESOURCE_EXHAUSTED")) {
+                    if (shouldTryNextModel(e)) {
+                        statusCallback.accept("Model " + model + " failed!");
                         break;
                     }
 
-                    // Brief backoff on 503 high demand before retrying or switching models
                     if (attempt < attemptsForModel) {
+                        statusCallback.accept("Retrying " + model + "...");
                         try {
                             Thread.sleep(1000L);
                         } catch (InterruptedException ie) {
                             Thread.currentThread().interrupt();
                             throw new RuntimeException("Quiz generation was interrupted.", ie);
                         }
+                    } else {
+                        statusCallback.accept("Model " + model + " failed!");
                     }
                 }
             }
         }
 
+        logger.error("All configured Gemini models failed; quiz generation will use the local template fallback.");
         throw new RuntimeException("All configured Gemini AI models are currently unavailable.", lastException);
+    }
+
+    private String failureDescription(Exception exception) {
+        if (exception instanceof RestClientResponseException responseException) {
+            return "HTTP " + responseException.getStatusCode().value();
+        }
+        return exception.getClass().getSimpleName();
+    }
+
+    private boolean isAuthenticationFailure(Exception exception) {
+        if (exception instanceof RestClientResponseException responseException) {
+            int status = responseException.getStatusCode().value();
+            String responseBody = responseException.getResponseBodyAsString();
+            return status == 401
+                || status == 403
+                || responseBody.contains("API_KEY_INVALID")
+                || responseBody.contains("PERMISSION_DENIED");
+        }
+        String message = exception.getMessage();
+        return message != null && message.contains("API_KEY_INVALID");
+    }
+
+    private boolean shouldTryNextModel(Exception exception) {
+        if (exception instanceof RestClientResponseException responseException) {
+            int status = responseException.getStatusCode().value();
+            return status == 400 || status == 404 || status == 429 || status >= 500;
+        }
+        String message = exception.getMessage();
+        return message != null
+            && (message.contains("NOT_FOUND") || message.contains("RESOURCE_EXHAUSTED"));
     }
 
     private String buildPrompt(String notes, int count) {
