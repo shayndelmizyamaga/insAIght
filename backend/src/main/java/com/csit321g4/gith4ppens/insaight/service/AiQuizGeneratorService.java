@@ -1,6 +1,7 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -10,35 +11,21 @@ import org.springframework.web.client.RestClient;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-/**
- * This specially-made service class is responsible for communicating with the Google Gemini AI API
- * to generate and validate quiz questions from a student's given finalized notes
- */
 @Service
 public class AiQuizGeneratorService {
 
-    // This reads the API key and endpoint URL from application.properties
-    @Value("${gemini.api.key}")
+    @Value("${gemini.api.key:}")
     private String apiKey;
 
-    @Value("${gemini.api.url}")
-    private String apiUrl;
+    @Value("${gemini.api.base-url:https://generativelanguage.googleapis.com/v1beta/models}")
+    private String baseUrl;
 
-    // Built-in Spring HTTP client used to send POST requests to the AI API
+    @Value("${gemini.api.models:gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-4-hydrogen}")
+    private String modelsConfig;
+
     private final RestClient restClient = RestClient.create();
-
-    // Jackson JSON parser used to convert Java objects to/from JSON strings
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    /**
-     * Represents a single validated question returned by the AI.
-     * Matches the exact JSON structure expected by the React frontend.
-     *
-     * @param topic         Short sub-topic label derived from the notes (used for weak-topic tracking)
-     * @param question      The quiz question text
-     * @param options       List of 4 multiple-choice options
-     * @param correctAnswer Zero-based index (0 to 3) pointing to the right option in the list
-     */
     public record GeneratedQuestion(
         String topic,
         String question,
@@ -46,7 +33,6 @@ public class AiQuizGeneratorService {
         Integer correctAnswer
     ) {}
 
-    // Internal Java records matching Google Gemini's JSON request/response shape
     private record GeminiRequest(List<Content> contents, GenerationConfig generationConfig) {}
     private record Content(List<Part> parts) {}
     private record Part(String text) {}
@@ -54,95 +40,82 @@ public class AiQuizGeneratorService {
     private record GeminiResponse(List<Candidate> candidates) {}
     private record Candidate(Content content) {}
 
-    /**
-     * Sends finalized study notes to the AI, parses the JSON output,
-     * and validates every question before returning it.
-     *
-     * @param sourceNotes  The student's finalized summary and key points
-     * @param numQuestions Number of questions requested (clamped between 1 and 10)
-     * @return A validated list of AI-generated quiz questions
-     */
     public List<GeneratedQuestion> generateQuestionsFromNotes(String sourceNotes, int numQuestions) {
-
-        // step a. Safety net against missing API keys or empty study notes
-        if (apiKey == null || apiKey.isBlank() || apiKey.equals("YOUR_GEMINI_API_KEY_HERE")) {
-            System.err.println("[AI Quiz Error] Gemini API key is missing in application.properties.");
-            throw new IllegalStateException("AI service is not configured. Please check the API key.");
+        if (apiKey == null || apiKey.isBlank() || apiKey.equals("YOUR_GEMINI_API_KEY_HERE") || apiKey.equals("redacted")) {
+            throw new IllegalStateException("AI service is not configured. Check gemini.api.key in application-local.properties.");
         }
         if (sourceNotes == null || sourceNotes.isBlank()) {
             throw new IllegalArgumentException("Please finalize some study notes before generating a quiz.");
         }
 
         int count = Math.max(1, Math.min(10, numQuestions));
-
-        // step b. Build the instruction prompt telling the AI exact rules and output format
         String prompt = buildPrompt(sourceNotes, count);
 
-        // step c. Wrap the prompt in Gemini's expected JSON request format and force JSON output
         GeminiRequest requestBody = new GeminiRequest(
             List.of(new Content(List.of(new Part(prompt)))),
             new GenerationConfig("application/json")
         );
 
-        // step d. Send the HTTPS POST request to Gemini (with automatic retry on temporary 503 traffic spikes)
-        GeminiResponse response = null;
-        int maxAttempts = 3;
+        List<String> models = Arrays.stream(modelsConfig.split(","))
+            .map(String::trim)
+            .filter(s -> !s.isBlank())
+            .toList();
 
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            try {
-                System.out.println("[Gemini AI] Sending request for " + count + " questions (Attempt " + attempt + "/" + maxAttempts + ")...");
-                response = restClient.post()
-                    .uri(apiUrl)
-                    .header("x-goog-api-key", apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody)
-                    .retrieve()
-                    .body(GeminiResponse.class);
-                System.out.println("[Gemini AI] Response received successfully.");
-                break;
-            } catch (Exception e) {
-                // Print the full technical error in the backend terminal for debugging
-                System.err.println("[Gemini AI Error - Attempt " + attempt + "] " + e.getMessage());
+        Exception lastException = null;
 
-                String errMsg = e.getMessage() != null ? e.getMessage() : "";
-                boolean isOverloaded = errMsg.contains("503") || errMsg.contains("UNAVAILABLE");
+        for (String model : models) {
+            String endpointUrl = baseUrl + "/" + model + ":generateContent";
+            int attemptsForModel = 2;
 
-                if (isOverloaded && attempt < maxAttempts) {
-                    try {
-                        Thread.sleep(1500L * attempt);
-                    } catch (InterruptedException ie) {
-                        Thread.currentThread().interrupt();
-                        throw new RuntimeException("Quiz generation was interrupted.");
+            for (int attempt = 1; attempt <= attemptsForModel; attempt++) {
+                try {
+                    System.out.println("[Gemini AI] Trying model '" + model + "' (Attempt " + attempt + "/" + attemptsForModel + ")...");
+                    GeminiResponse response = restClient.post()
+                        .uri(endpointUrl)
+                        .header("x-goog-api-key", apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(requestBody)
+                        .retrieve()
+                        .body(GeminiResponse.class);
+
+                    String rawJson = extractTextFromResponse(response);
+                    List<GeneratedQuestion> validated = parseAndValidateQuestions(rawJson, count);
+
+                    System.out.println("[Gemini AI] Success with '" + model + "' (" + validated.size() + " questions).");
+                    return validated;
+
+                } catch (Exception e) {
+                    lastException = e;
+                    String errMsg = e.getMessage() != null ? e.getMessage() : "";
+                    System.err.println("[Gemini AI Warn] Model '" + model + "' attempt " + attempt + " failed: " + errMsg);
+
+                    // Invalid key: fail immediately so Tier 2 template fallback takes over
+                    if (errMsg.contains("400") || errMsg.contains("403") || errMsg.contains("API_KEY_INVALID")) {
+                        throw new RuntimeException("AI authentication failed.", e);
                     }
-                    continue;
-                }
 
-                // Throw a clean, presentation-safe message for the frontend banner
-                if (isOverloaded) {
-                    throw new RuntimeException("The AI server is temporarily busy due to high demand. Please try again in a few seconds.");
+                    // Model not found or quota exhausted: skip straight to next model in list
+                    if (errMsg.contains("404") || errMsg.contains("NOT_FOUND")
+                            || errMsg.contains("429") || errMsg.contains("RESOURCE_EXHAUSTED")) {
+                        break;
+                    }
+
+                    // Brief backoff on 503 high demand before retrying or switching models
+                    if (attempt < attemptsForModel) {
+                        try {
+                            Thread.sleep(1000L);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            throw new RuntimeException("Quiz generation was interrupted.", ie);
+                        }
+                    }
                 }
-                if (errMsg.contains("429") || errMsg.contains("RESOURCE_EXHAUSTED")) {
-                    throw new RuntimeException("AI request limit reached. Please wait a moment and try again.");
-                }
-                if (errMsg.contains("400") || errMsg.contains("403") || errMsg.contains("API_KEY_INVALID")) {
-                    throw new RuntimeException("AI authentication failed. Please verify the Gemini API key.");
-                }
-                throw new RuntimeException("Unable to reach the AI service right now. Please check your internet connection and try again.");
             }
         }
 
-        // step e. Extract the raw JSON text from Gemini's response wrapper
-        String rawJson = extractTextFromResponse(response);
-
-        // step f. Parse the JSON text into Java objects and validate every field
-        return parseAndValidateQuestions(rawJson, count);
+        throw new RuntimeException("All configured Gemini AI models are currently unavailable.", lastException);
     }
 
-    // THIS MIGHT BE CHANGED
-    /**
-     * Creates a clear prompt instructing the AI to act as a study assistant
-     * and return strictly formatted JSON based only on the provided notes.
-     */
     private String buildPrompt(String notes, int count) {
         return """
             You are an educational quiz generator for a student study app.
@@ -169,7 +142,6 @@ public class AiQuizGeneratorService {
             """.formatted(count, notes);
     }
 
-    //Navigates Gemini's nested response object to pull out the generated text.
     private String extractTextFromResponse(GeminiResponse response) {
         if (response == null || response.candidates() == null || response.candidates().isEmpty()) {
             throw new RuntimeException("AI returned an empty response.");
@@ -187,17 +159,12 @@ public class AiQuizGeneratorService {
             throw new RuntimeException("AI returned blank quiz content.");
         }
 
-        // Strip markdown code fences (```json ... ```) if the model included them
         return text.replaceAll("(?s)^```json\\s*", "")
                    .replaceAll("(?s)^```\\s*", "")
                    .replaceAll("(?s)\\s*```$", "")
                    .trim();
     }
 
-    /**
-     * Converts the AI's JSON string into GeneratedQuestion objects and validates
-     * that every question has a valid topic, text, options list, and answer index.
-     */
     private List<GeneratedQuestion> parseAndValidateQuestions(String rawJson, int expectedCount) {
         GeneratedQuestion[] parsedArray;
         try {
@@ -213,22 +180,17 @@ public class AiQuizGeneratorService {
         List<GeneratedQuestion> validatedList = new ArrayList<>();
 
         for (GeneratedQuestion item : parsedArray) {
-            // Stop once we have the requested number of valid questions
             if (validatedList.size() >= expectedCount) {
                 break;
             }
-
-            // Validates the question text
             if (item.question() == null || item.question().isBlank()) {
                 throw new RuntimeException("Validation failed: AI generated a blank question.");
             }
 
-            // Makes sure a meaningful topic label exists (fallback if blank)
             String cleanTopic = (item.topic() != null && !item.topic().isBlank())
                 ? item.topic().trim()
                 : "General Concept";
 
-            // Validate answer choices (must have at least 2 non-blank options)
             if (item.options() == null || item.options().size() < 2) {
                 throw new RuntimeException("Validation failed: Question has fewer than 2 options.");
             }
@@ -238,7 +200,6 @@ public class AiQuizGeneratorService {
                 }
             }
 
-            // Validates that correctAnswer points to a real index inside options
             if (item.correctAnswer() == null
                     || item.correctAnswer() < 0
                     || item.correctAnswer() >= item.options().size()) {
