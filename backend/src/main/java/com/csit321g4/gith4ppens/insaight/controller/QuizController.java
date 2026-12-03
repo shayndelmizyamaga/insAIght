@@ -97,4 +97,17 @@ public class QuizController {
     public String handleNotFound(NoSuchElementException ex) {
         return ex.getMessage();
     }
+
+    /**
+     * Catches AI generation or validation errors, logs the full stack trace to the
+     * server terminal, and returns msg in the frontend
+     */
+    @ExceptionHandler({IllegalStateException.class, IllegalArgumentException.class, RuntimeException.class})
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    public String handleGenerationError(RuntimeException ex) {
+        ex.printStackTrace(); // Prints full details in your VS Code terminal
+        return ex.getMessage() != null
+            ? ex.getMessage()
+            : "Something went wrong while generating the quiz. Please try again.";
+    }
 }
