@@ -1,10 +1,12 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,17 +22,14 @@ public class QuizService {
     @Autowired
     private QuizRepository quizRepo;
 
-    // My service used to persist individual questions into tblquestion
     @Autowired
     private QuestionService questionService;
 
-    // AI service used to generate and validate questions from finalized notes
     @Autowired
     private AiQuizGeneratorService aiQuizGeneratorService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
-    // Lightweight record serialized into JSON for the frontend quiz player
     private record PersistedQuestion(
         int id,
         String topic,
@@ -39,19 +38,15 @@ public class QuizService {
         Integer correctAnswer
     ) {}
 
+    private record TemplateItem(
+        String topic,
+        String questionTemplate,
+        List<String> options,
+        Integer correctAnswer
+    ) {}
+
     public QuizService() { }
 
-    /**
-     * Generates AI-powered quiz questions from finalized notes, saves each question
-     * into tblquestion via QuestionService, and saves the parent QuizEntity in MySQL.
-     *
-     * @param userId       ID of the logged-in student (nullable)
-     * @param noteId       ID of the finalized note being studied (nullable)
-     * @param title        Title of the lesson/quiz
-     * @param sourceNotes  Finalized summary and key points text
-     * @param numQuestions Desired number of questions (1 to 10)
-     * @return The saved QuizEntity containing the serialized questions JSON
-     */
     @Transactional
     public QuizEntity generateAndSaveQuiz(
             Integer userId,
@@ -61,22 +56,27 @@ public class QuizService {
             int numQuestions) {
 
         int count = Math.max(1, Math.min(10, numQuestions));
+        List<GeneratedQuestion> questionsToPersist;
 
-        // 1. Calls the AiQuizGeneratorService to generate and validate questions from the student's notes
-        List<GeneratedQuestion> aiQuestions =
-            aiQuizGeneratorService.generateQuestionsFromNotes(sourceNotes, count);
+        // Tier 1: Gemini AI
+        try {
+            questionsToPersist = aiQuizGeneratorService.generateQuestionsFromNotes(sourceNotes, count);
+        } catch (Exception aiEx) {
+            // Tier 2: Backend local template fallback (this still saves to MySQL)
+            System.err.println("[QuizService Fallback] Cloud AI unavailable (" + aiEx.getMessage()
+                + "). Falling back to local quizTemplates.json...");
+            questionsToPersist = generateFromLocalTemplates(sourceNotes, count);
+        }
 
         List<PersistedQuestion> persistedQuestions = new ArrayList<>();
 
-        // 2. Save each validated AI question into tblquestion using teammate's QuestionService
-        for (GeneratedQuestion aiQuestion : aiQuestions) {
+        for (GeneratedQuestion item : questionsToPersist) {
             QuestionEntity qEntity = new QuestionEntity();
-            qEntity.setTopic(aiQuestion.topic());
-            qEntity.setQuestion(aiQuestion.question());
-            qEntity.setOptions(new ArrayList<>(aiQuestion.options()));
-            qEntity.setCorrectAnswer(aiQuestion.correctAnswer());
+            qEntity.setTopic(item.topic());
+            qEntity.setQuestion(item.question());
+            qEntity.setOptions(new ArrayList<>(item.options()));
+            qEntity.setCorrectAnswer(item.correctAnswer());
 
-            // Persist to MySQL and retrieve the auto-generated database ID
             qEntity = questionService.postQuestion(qEntity);
 
             persistedQuestions.add(new PersistedQuestion(
@@ -88,7 +88,6 @@ public class QuizService {
             ));
         }
 
-        // 3. Serialize the saved questions list to JSON for QuizEntity
         String questionsJson;
         try {
             questionsJson = objectMapper.writeValueAsString(persistedQuestions);
@@ -96,7 +95,6 @@ public class QuizService {
             questionsJson = "[]";
         }
 
-        // 4. Save and return the parent QuizEntity record
         QuizEntity newQuiz = new QuizEntity(
             userId,
             noteId,
@@ -109,8 +107,48 @@ public class QuizService {
         return quizRepo.save(newQuiz);
     }
 
+    private List<GeneratedQuestion> generateFromLocalTemplates(String sourceNotes, int count) {
+        String cleanNotes = (sourceNotes != null && !sourceNotes.isBlank())
+            ? sourceNotes.trim()
+            : "your submitted lesson notes";
 
-    // Standard CRUD
+        String[] segments = cleanNotes.split("(?<=[.!?])\\s+|\\r?\\n+");
+        List<String> validSegments = new ArrayList<>();
+        for (String seg : segments) {
+            String trimmed = seg.trim();
+            if (!trimmed.isEmpty()) {
+                validSegments.add(trimmed.length() > 70 ? trimmed.substring(0, 70) + "..." : trimmed);
+            }
+        }
+        if (validSegments.isEmpty()) {
+            validSegments.add(cleanNotes.length() > 70 ? cleanNotes.substring(0, 70) + "..." : cleanNotes);
+        }
+
+        try (InputStream is = new ClassPathResource("quizTemplates.json").getInputStream()) {
+            TemplateItem[] templates = objectMapper.readValue(is, TemplateItem[].class);
+            List<GeneratedQuestion> fallbackList = new ArrayList<>();
+
+            for (int i = 0; i < count; i++) {
+                TemplateItem tpl = templates[i % templates.length];
+                int cycle = (i / templates.length) + 1;
+                String snippet = validSegments.get(i % validSegments.size());
+
+                String topic = cycle > 1 ? tpl.topic() + " " + cycle : tpl.topic();
+                String questionText = tpl.questionTemplate().replace("{snippet}", "\"" + snippet + "\"");
+
+                fallbackList.add(new GeneratedQuestion(
+                    topic,
+                    questionText,
+                    new ArrayList<>(tpl.options()),
+                    tpl.correctAnswer() != null ? tpl.correctAnswer() : 0
+                ));
+            }
+            return fallbackList;
+        } catch (Exception e) {
+            throw new RuntimeException("Both AI generation and local template fallback failed.", e);
+        }
+    }
+
     public QuizEntity postQuiz(QuizEntity quiz) {
         return quizRepo.save(quiz);
     }
