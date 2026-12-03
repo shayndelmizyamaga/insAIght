@@ -244,8 +244,14 @@ function App() {
   // Open editable notes
   const handleEditNotes = () => {
     if (result) {
+      setResult(displayedResult);
+      setFinalizedNotes(null);
       setPage("edit");
     }
+  };
+
+  const handleGenerateQuiz = () => {
+    if (finalizedNotes) setPage("quiz-gen");
   };
 
   // Return to lesson summary
@@ -262,7 +268,7 @@ function App() {
       setOpenedNotes((previous) => ({ ...previous, [note.noteId]: openedAt }));
     }
 
-    setResult({
+    const noteResult = {
       title: material?.title || "Untitled Lesson",
       summary: note.summary,
       keyPoints: keyPoints
@@ -270,9 +276,10 @@ function App() {
         .map((point) => point.trim())
         .filter(Boolean),
       isDemo: false,
-    });
+    };
 
-    setFinalizedNotes(null);
+    setResult(noteResult);
+    setFinalizedNotes(note.isFinalized || note.finalized ? noteResult : null);
     setError("");
     setLoading(false);
     setSummaryOrigin("notes");
@@ -299,7 +306,7 @@ function App() {
         materialId: selectedMaterialId,
         summary: notes.summary,
         keyPoints: notes.keyPoints.join("\n"),
-        isFinalized: true,
+        isFinalized: action !== "save",
       };
 
       const url = isExistingNote
@@ -327,8 +334,9 @@ function App() {
         setFinalizedNotes(null);
         setPage("notes");
       } else {
+        setResult(notes);
         setFinalizedNotes(notes);
-        setPage("quiz-gen");
+        setPage("summary");
       }
 
       return true;
@@ -495,6 +503,8 @@ function App() {
             }
             onRetry={handleRetry}
             onEdit={handleEditNotes}
+            onGenerateQuiz={handleGenerateQuiz}
+            isFinalizedSaved={Boolean(finalizedNotes)}
             backLabel={
               summaryOrigin === "notes"
                 ? "Back to My Notes"

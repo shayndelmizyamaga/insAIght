@@ -94,7 +94,7 @@ function EditableNotes({
     }
   };
 
-  // Finalize and proceed to Quiz Generator
+  // Finalize and save the notes
   const handleFinalize = async () => {
     const notes = prepareNotes();
     if (!notes) return;
@@ -262,7 +262,7 @@ function EditableNotes({
             >
               {isSaving
                 ? "Saving..."
-                : "Finalize & Generate Quiz →"}
+                : "Finalize Notes"}
             </button>
           </div>
         </div>

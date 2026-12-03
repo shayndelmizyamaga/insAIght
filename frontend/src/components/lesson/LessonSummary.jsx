@@ -1,5 +1,7 @@
 
 import "./summary.css";
+import { useState } from "react";
+import ExportNotesModal from "./ExportNotesModal";
 
 function LessonSummary({
   result,
@@ -8,8 +10,11 @@ function LessonSummary({
   onBack,
   onRetry,
   onEdit,
+  onGenerateQuiz,
+  isFinalizedSaved = false,
   backLabel = "Back to Lesson",
 }) {
+  const [exportOpen, setExportOpen] = useState(false);
   return (
     <div className="summary-page">
       <main className="summary-main">
@@ -22,7 +27,7 @@ function LessonSummary({
             ← {backLabel}
           </button>
 
-          <h1>Lesson Summary</h1>
+          <h1>{isFinalizedSaved ? "Finalized Notes" : "Lesson Summary"}</h1>
           <p>
             Review your lesson summary and key points.
           </p>
@@ -112,15 +117,20 @@ function LessonSummary({
             </div>
 
             <div className="summary-footer">
-              <p>
-                Review the generated content before
-                using it for studying.
-              </p>
+              <div className="summary-footer-copy">
+                {isFinalizedSaved && <p className="summary-success" role="status">Notes successfully finalized!</p>}
+                <p>Review the generated content before using it for studying.</p>
+              </div>
 
-              <button type="button" onClick={onEdit}>
-                Edit Notes →
-              </button>
+              <div className="summary-footer-actions">
+                <button type="button" onClick={onEdit}>
+                  Edit Notes
+                </button>
+                {isFinalizedSaved && <button type="button" onClick={() => setExportOpen(true)}>Export Notes</button>}
+                {isFinalizedSaved && <button type="button" onClick={onGenerateQuiz}>Generate Quiz</button>}
+              </div>
             </div>
+            {exportOpen && <ExportNotesModal note={result} onClose={() => setExportOpen(false)} />}
           </div>
         )}
       </main>

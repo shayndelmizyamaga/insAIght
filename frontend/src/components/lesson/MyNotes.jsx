@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import "./myNotes.css";
 import { apiFetch } from "../../utils/api";
+import ExportNotesModal from "./ExportNotesModal";
 
 function MyNotes({ onOpenNote }) {
   const [notes, setNotes] = useState([]);
@@ -9,6 +10,7 @@ function MyNotes({ onOpenNote }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
+  const [noteToExport, setNoteToExport] = useState(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -162,6 +164,22 @@ function MyNotes({ onOpenNote }) {
                       {deletingId === note.noteId ? "Deleting..." : "Delete"}
                     </button>
 
+                    {(note.isFinalized || note.finalized) && (
+                      <button
+                        type="button"
+                        className="my-note-export"
+                        onClick={() => setNoteToExport({
+                          title: material?.title || `Material ${note.materialId}`,
+                          summary: note.summary || "",
+                          keyPoints: note.keyPoints || "",
+                        })}
+                        disabled={deletingId === note.noteId}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m0 0 4-4m-4 4L6 8M3 13v4h14v-4" /></svg>
+                        Export
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       className="my-note-view"
@@ -177,6 +195,7 @@ function MyNotes({ onOpenNote }) {
           </div>
         )}
       </main>
+      {noteToExport && <ExportNotesModal note={noteToExport} onClose={() => setNoteToExport(null)} />}
     </div>
   );
 }
