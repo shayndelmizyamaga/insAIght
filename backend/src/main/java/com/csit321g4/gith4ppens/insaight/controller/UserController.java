@@ -1,6 +1,7 @@
 package com.csit321g4.gith4ppens.insaight.controller;
 
 import com.csit321g4.gith4ppens.insaight.dto.UserUpdateRequest;
+import com.csit321g4.gith4ppens.insaight.dto.ChangePasswordRequest;
 import com.csit321g4.gith4ppens.insaight.dto.UserResponse;
 import com.csit321g4.gith4ppens.insaight.service.UserService;
 import org.springframework.http.HttpStatus;
@@ -46,6 +47,15 @@ public class UserController {
         SecurityContextHolder.setContext(context);
         securityContextRepository.saveContext(context, servletRequest, servletResponse);
         return ResponseEntity.ok(updated);
+    }
+
+    @PutMapping("/me/password")
+    public ResponseEntity<Map<String, String>> changeCurrentUserPassword(
+            Authentication authentication,
+            @RequestBody(required = false) ChangePasswordRequest request) {
+        UserResponse principal = currentUser(authentication);
+        userService.changePassword(principal.userId(), request);
+        return ResponseEntity.ok(Map.of("message", "Password changed successfully"));
     }
 
     // Return the authenticated user's current database record.

@@ -8,6 +8,9 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Optional;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
+import org.springframework.transaction.annotation.Transactional;
+import com.csit321g4.gith4ppens.insaight.dto.ChangePasswordRequest;
 import com.csit321g4.gith4ppens.insaight.dto.UserUpdateRequest;
 import com.csit321g4.gith4ppens.insaight.exception.DuplicateEmailException;
 
@@ -40,6 +43,13 @@ public class UserService {
                 email.isBlank() || password == null || password.isBlank()) {
             throw new IllegalArgumentException(
                 "Name, email, and password are required");
+        }
+
+        if (password.length() < 8) {
+            throw new IllegalArgumentException("Password must contain at least 8 characters");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be 72 UTF-8 bytes or fewer");
         }
 
         String normalizedName = name.trim();
@@ -92,6 +102,35 @@ public class UserService {
             user.setEmail(email);
             return userRepository.saveAndFlush(user);
         });
+    }
+
+    @Transactional
+    public void changePassword(Integer userId, ChangePasswordRequest request) {
+        if (request == null || request.currentPassword() == null || request.currentPassword().isBlank()
+                || request.newPassword() == null || request.newPassword().isBlank()) {
+            throw new IllegalArgumentException("Current password and new password are required");
+        }
+        if (request.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Current password must be 72 UTF-8 bytes or fewer");
+        }
+        String newPassword = request.newPassword();
+        if (newPassword.length() < 8) {
+            throw new IllegalArgumentException("Password must contain at least 8 characters");
+        }
+        if (newPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new IllegalArgumentException("Password must be 72 UTF-8 bytes or fewer");
+        }
+
+        UserEntity user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("Authenticated user was not found"));
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
+            throw new IllegalArgumentException("Current password is incorrect");
+        }
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("New password must be different from the current password");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        userRepository.save(user);
     }
 
     // DELETE - Remove a user

@@ -10,15 +10,19 @@ function EditProfile({ user, onProfileLoaded }) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordTouched, setPasswordTouched] = useState({});
   const [showPassword, setShowPassword] = useState(false);
 
   const [loadingProfile, setLoadingProfile] = useState(true);
   const [profileError, setProfileError] = useState("");
   const [passwordError, setPasswordError] = useState("");
+  const [passwordSuccess, setPasswordSuccess] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
   const [success, setSuccess] = useState("");
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const submissionInProgress = useRef(false);
+  const passwordSubmissionInProgress = useRef(false);
   const savedProfile = useRef({ name: "", email: "" });
 
   useEffect(() => {
@@ -115,7 +119,9 @@ function EditProfile({ user, onProfileLoaded }) {
   // CHANGE PASSWORD
   const handleChangePassword = async (e) => {
     e.preventDefault();
+    if (passwordSubmissionInProgress.current) return;
     setPasswordError("");
+    setPasswordSuccess("");
 
     if (!currentPassword || !newPassword || !confirmPassword) {
       setPasswordError("Please fill in all password fields.");
@@ -132,7 +138,50 @@ function EditProfile({ user, onProfileLoaded }) {
       return;
     }
 
-    setPasswordError("Password changing is not available yet.");
+    if (new TextEncoder().encode(newPassword).length > 72) {
+      setPasswordError("New password must be 72 UTF-8 bytes or fewer.");
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError("New password must be different from the current password.");
+      return;
+    }
+    passwordSubmissionInProgress.current = true;
+    setChangingPassword(true);
+    try {
+      const response = await apiFetch("/api/users/me/password", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || body.message || `Unable to change password (HTTP ${response.status}).`);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordSuccess(body.message || "Password changed successfully.");
+    } catch (err) {
+      setPasswordError(err.message || "Unable to change password.");
+    } finally {
+      passwordSubmissionInProgress.current = false;
+      setChangingPassword(false);
+    }
+  };
+
+  const passwordFormValid = Boolean(currentPassword && newPassword && confirmPassword &&
+    newPassword === confirmPassword && newPassword.length >= 8 &&
+    new TextEncoder().encode(newPassword).length <= 72 && newPassword !== currentPassword &&
+    profileLoaded && !loadingProfile);
+
+  const passwordValidation = {
+    length: newPassword.length > 0 && newPassword.length < 8
+      ? "New password must be at least 8 characters." : "",
+    bytes: new TextEncoder().encode(newPassword).length > 72
+      ? "New password must be 72 UTF-8 bytes or fewer." : "",
+    match: confirmPassword.length > 0 && newPassword !== confirmPassword
+      ? "New passwords do not match." : "",
+    same: newPassword.length > 0 && currentPassword.length > 0 && newPassword === currentPassword
+      ? "New password must be different from the current password." : "",
   };
 
   return (
@@ -193,8 +242,9 @@ function EditProfile({ user, onProfileLoaded }) {
           id="current-password"
           type={showPassword ? "text" : "password"}
           value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          disabled={loadingProfile}
+          onChange={(e) => { setCurrentPassword(e.target.value); setPasswordTouched((t) => ({ ...t, current: true })); setPasswordError(""); setPasswordSuccess(""); }}
+          disabled={loadingProfile || changingPassword}
+          autoComplete="current-password"
           required
         />
 
@@ -203,38 +253,46 @@ function EditProfile({ user, onProfileLoaded }) {
           id="new-password"
           type={showPassword ? "text" : "password"}
           value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          disabled={loadingProfile}
+          onChange={(e) => { setNewPassword(e.target.value); setPasswordTouched((t) => ({ ...t, new: true })); setPasswordError(""); setPasswordSuccess(""); }}
+          disabled={loadingProfile || changingPassword}
+          autoComplete="new-password"
           minLength={8}
           required
         />
+        {passwordTouched.new && passwordValidation.length && <p className="password-validation" role="status">{passwordValidation.length}</p>}
+        {passwordTouched.new && passwordValidation.bytes && <p className="password-validation" role="status">{passwordValidation.bytes}</p>}
+        {passwordTouched.new && passwordTouched.current && passwordValidation.same && <p className="password-validation" role="status">{passwordValidation.same}</p>}
 
         <label htmlFor="confirm-password">Confirm New Password</label>
         <input
           id="confirm-password"
           type={showPassword ? "text" : "password"}
           value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          disabled={loadingProfile}
+          onChange={(e) => { setConfirmPassword(e.target.value); setPasswordTouched((t) => ({ ...t, confirm: true })); setPasswordError(""); setPasswordSuccess(""); }}
+          disabled={loadingProfile || changingPassword}
+          autoComplete="new-password"
           required
         />
+        {passwordTouched.confirm && passwordValidation.match && <p className="password-validation" role="status">{passwordValidation.match}</p>}
 
         <label className="show-password-label">
           <input
             type="checkbox"
             checked={showPassword}
             onChange={(e) => setShowPassword(e.target.checked)}
+            disabled={loadingProfile || changingPassword}
           />
           Show Passwords
         </label>
 
         <button
           type="submit"
-          disabled
+          disabled={loadingProfile || changingPassword || !passwordFormValid}
         >
-          Change Password
+          {changingPassword ? "Changing..." : "Change Password"}
         </button>
         {passwordError && <p className="profile-feedback profile-error" role="alert">{passwordError}</p>}
+        {passwordSuccess && <p className="profile-feedback profile-success" role="status"><span aria-hidden="true">✓</span>{passwordSuccess}</p>}
       </form>
 
     </main>
