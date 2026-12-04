@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.NoSuchElementException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
 public class QuizService {
+
+    private static final Logger logger = LoggerFactory.getLogger(QuizService.class);
 
     @Autowired
     private QuizRepository quizRepo;
@@ -53,20 +57,26 @@ public class QuizService {
             Integer noteId,
             String title,
             String sourceNotes,
-            int numQuestions) {
+            int numQuestions,
+            java.util.function.Consumer<String> statusCallback) {
 
         int count = Math.max(1, Math.min(10, numQuestions));
         List<GeneratedQuestion> questionsToPersist;
 
         // Tier 1: Gemini AI
         try {
-            questionsToPersist = aiQuizGeneratorService.generateQuestionsFromNotes(sourceNotes, count);
+            questionsToPersist = aiQuizGeneratorService.generateQuestionsFromNotes(
+                sourceNotes, count, statusCallback
+            );
         } catch (Exception aiEx) {
-            // Tier 2: Backend local template fallback (this still saves to MySQL)
-            System.err.println("[QuizService Fallback] Cloud AI unavailable (" + aiEx.getMessage()
-                + "). Falling back to local quizTemplates.json...");
+            // Tier 2: Backend local template fallback (still saves to MySQL)
+            logger.warn(
+                "AI quiz generation failed ({}); using the local quiz templates.",
+                aiEx.getClass().getSimpleName()
+            );
+            statusCallback.accept("All AI models failed! Falling back to a quiz template...");
             questionsToPersist = generateFromLocalTemplates(sourceNotes, count);
-        }
+    }
 
         List<PersistedQuestion> persistedQuestions = new ArrayList<>();
 

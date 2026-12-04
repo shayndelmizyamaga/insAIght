@@ -2,6 +2,7 @@ package com.csit321g4.gith4ppens.insaight.controller;
 
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.concurrent.CompletableFuture;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
 import com.csit321g4.gith4ppens.insaight.service.QuizService;
@@ -41,20 +43,46 @@ public class QuizController {
 
     public QuizController() { }
 
-    @PostMapping(value = "/generate", produces = MediaType.APPLICATION_JSON_VALUE)
-    public String generateQuiz(@RequestBody GenerateQuizRequest payload) {
+    @PostMapping(value = "/generate-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter generateQuizStream(@RequestBody GenerateQuizRequest payload) {
+        SseEmitter emitter = new SseEmitter(120_000L); // 2-minute timeout
+
         String notes = payload.notes() != null ? payload.notes() : "";
         String title = payload.title() != null ? payload.title() : "Generated Quiz";
         int numQuestions = payload.numQuestions() != null ? payload.numQuestions() : 5;
 
-        QuizEntity savedQuiz = quizService.generateAndSaveQuiz(
-            payload.userId(),
-            payload.noteId(),
-            title,
-            notes,
-            numQuestions
-        );
-        return savedQuiz.getQuestionsJson();
+        CompletableFuture.runAsync(() -> {
+            try {
+                QuizEntity savedQuiz = quizService.generateAndSaveQuiz(
+                    payload.userId(),
+                    payload.noteId(),
+                    title,
+                    notes,
+                    numQuestions,
+                    statusMessage -> {
+                        try {
+                            emitter.send(SseEmitter.event()
+                                .name("status")
+                                .data(statusMessage));
+                        } catch (Exception ignored) {}
+                    }
+                );
+
+                emitter.send(SseEmitter.event()
+                    .name("complete")
+                    .data(savedQuiz.getQuestionsJson(), MediaType.APPLICATION_JSON));
+                emitter.complete();
+            } catch (Exception ex) {
+                try {
+                    emitter.send(SseEmitter.event()
+                        .name("error")
+                        .data(ex.getMessage() != null ? ex.getMessage() : "Quiz generation failed."));
+                } catch (Exception ignored) {}
+                emitter.completeWithError(ex);
+            }
+        });
+
+        return emitter;
     }
 
     @PostMapping("/postNewQuiz")
