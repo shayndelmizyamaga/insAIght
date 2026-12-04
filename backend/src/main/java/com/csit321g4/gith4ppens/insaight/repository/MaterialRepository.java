@@ -8,4 +8,6 @@ import com.csit321g4.gith4ppens.insaight.entity.MaterialEntity;
 
 @Repository 
 public interface MaterialRepository extends JpaRepository<MaterialEntity, Integer>{
+    List<MaterialEntity> findByUserId(int userId);
+    java.util.Optional<MaterialEntity> findByMaterialIdAndUserId(int materialId, int userId);
 }

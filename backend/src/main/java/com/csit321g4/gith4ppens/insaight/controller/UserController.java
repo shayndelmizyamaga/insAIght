@@ -4,6 +4,7 @@ import com.csit321g4.gith4ppens.insaight.dto.UserUpdateRequest;
 import com.csit321g4.gith4ppens.insaight.dto.ChangePasswordRequest;
 import com.csit321g4.gith4ppens.insaight.dto.UserResponse;
 import com.csit321g4.gith4ppens.insaight.service.UserService;
+import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -24,10 +25,13 @@ import org.springframework.security.web.context.SecurityContextRepository;
 public class UserController {
 
     private final UserService userService;
+    private final CurrentUserProvider currentUserProvider;
     private final SecurityContextRepository securityContextRepository;
 
-    public UserController(UserService userService, SecurityContextRepository securityContextRepository) {
+    public UserController(UserService userService, CurrentUserProvider currentUserProvider,
+            SecurityContextRepository securityContextRepository) {
         this.userService = userService;
+        this.currentUserProvider = currentUserProvider;
         this.securityContextRepository = securityContextRepository;
     }
 
@@ -37,7 +41,7 @@ public class UserController {
             @RequestBody UserUpdateRequest request,
             HttpServletRequest servletRequest,
             HttpServletResponse servletResponse) {
-        UserResponse principal = currentUser(authentication);
+        UserResponse principal = currentUserProvider.getCurrentUser();
         UserResponse updated = userService.updateProfile(principal.userId(), request)
                 .map(UserResponse::from)
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Authenticated user required"));
@@ -53,7 +57,7 @@ public class UserController {
     public ResponseEntity<Map<String, String>> changeCurrentUserPassword(
             Authentication authentication,
             @RequestBody(required = false) ChangePasswordRequest request) {
-        UserResponse principal = currentUser(authentication);
+        UserResponse principal = currentUserProvider.getCurrentUser();
         userService.changePassword(principal.userId(), request);
         return ResponseEntity.ok(Map.of("message", "Password changed successfully"));
     }
@@ -61,7 +65,7 @@ public class UserController {
     // Return the authenticated user's current database record.
     @GetMapping("/me")
     public ResponseEntity<UserResponse> getCurrentUser(Authentication authentication) {
-        UserResponse principal = currentUser(authentication);
+        UserResponse principal = currentUserProvider.getCurrentUser();
         return userService.getUserById(principal.userId())
                 .map(user -> ResponseEntity.ok(UserResponse.from(user)))
                 .orElseGet(() -> ResponseEntity.notFound().build());
@@ -78,7 +82,7 @@ public class UserController {
     public ResponseEntity<UserResponse> getUserById(
             @PathVariable Integer id,
             Authentication authentication) {
-        if (!currentUser(authentication).userId().equals(id)) {
+        if (!currentUserProvider.getCurrentUser().userId().equals(id)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         return userService.getUserById(id)
@@ -101,13 +105,6 @@ public class UserController {
     public ResponseEntity<Void> deleteUser(
             @PathVariable Integer id) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
-    }
-
-    private UserResponse currentUser(Authentication authentication) {
-        if (authentication == null || !(authentication.getPrincipal() instanceof UserResponse user)) {
-            throw new org.springframework.security.access.AccessDeniedException("Authenticated user required");
-        }
-        return user;
     }
 
     // ERROR - Handle invalid input
