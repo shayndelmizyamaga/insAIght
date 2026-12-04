@@ -60,6 +60,10 @@ public class QuizService {
             int numQuestions,
             java.util.function.Consumer<String> statusCallback) {
 
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("Authenticated user is required to generate a quiz.");
+        }
+
         int count = Math.max(1, Math.min(10, numQuestions));
         List<GeneratedQuestion> questionsToPersist;
 
@@ -159,34 +163,34 @@ public class QuizService {
         }
     }
 
-    public QuizEntity postQuiz(QuizEntity quiz) {
+    public QuizEntity postQuiz(QuizEntity quiz, int userId) {
+        quiz.setUserId(userId);
         return quizRepo.save(quiz);
     }
 
-    public List<QuizEntity> getAllQuizzes() {
-        return quizRepo.findAll();
+    public List<QuizEntity> getAllQuizzes(int userId) {
+        return quizRepo.findByUserId(userId);
     }
 
     public List<QuizEntity> getQuizzesByUserId(Integer userId) {
         return quizRepo.findByUserId(userId);
     }
 
-    public List<QuizEntity> getQuizzesByNoteId(Integer noteId) {
-        return quizRepo.findByNoteId(noteId);
+    public List<QuizEntity> getQuizzesByNoteId(Integer userId, Integer noteId) {
+        return quizRepo.findByUserIdAndNoteId(userId, noteId);
     }
 
-    public QuizEntity getQuizById(int id) {
-        return quizRepo.findById(id)
+    public QuizEntity getQuizById(int id, int userId) {
+        return quizRepo.findByQuizidAndUserId(id, userId)
             .orElseThrow(() -> new NoSuchElementException("Quiz ID " + id + " does not exist!"));
     }
 
-    public QuizEntity putQuiz(int id, QuizEntity newQuizDetails) {
-        QuizEntity quiz = quizRepo.findById(id)
+    public QuizEntity putQuiz(int id, QuizEntity newQuizDetails, int userId) {
+        QuizEntity quiz = quizRepo.findByQuizidAndUserId(id, userId)
             .orElseThrow(() -> new NoSuchElementException("Quiz ID " + id + " does not exist!"));
 
         if (newQuizDetails.getTitle() != null) quiz.setTitle(newQuizDetails.getTitle());
-        if (newQuizDetails.getUserId() != null) quiz.setUserId(newQuizDetails.getUserId());
-        if (newQuizDetails.getNoteId() != null) quiz.setNoteId(newQuizDetails.getNoteId());
+        quiz.setNoteId(newQuizDetails.getNoteId());
         if (newQuizDetails.getSourceNotes() != null) quiz.setSourceNotes(newQuizDetails.getSourceNotes());
         if (newQuizDetails.getQuestionCount() > 0) quiz.setQuestionCount(newQuizDetails.getQuestionCount());
         if (newQuizDetails.getQuestionsJson() != null) quiz.setQuestionsJson(newQuizDetails.getQuestionsJson());
@@ -194,11 +198,12 @@ public class QuizService {
         return quizRepo.save(quiz);
     }
 
-    public String deleteQuiz(int id) {
-        if (!quizRepo.existsById(id)) {
+    public String deleteQuiz(int id, int userId) {
+        java.util.Optional<QuizEntity> ownedQuiz = quizRepo.findByQuizidAndUserId(id, userId);
+        if (ownedQuiz.isEmpty()) {
             return "Quiz with ID " + id + " does not exist.";
         }
-        quizRepo.deleteById(id);
+        quizRepo.delete(ownedQuiz.get());
         return "Quiz with ID " + id + " deleted successfully.";
     }
 }

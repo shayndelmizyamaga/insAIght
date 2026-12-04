@@ -23,17 +23,22 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
 import com.csit321g4.gith4ppens.insaight.service.QuizService;
+import com.csit321g4.gith4ppens.insaight.service.NoteService;
+import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
+import com.csit321g4.gith4ppens.insaight.entity.NoteEntity;
+import com.csit321g4.gith4ppens.insaight.dto.QuizCreateRequest;
+import com.csit321g4.gith4ppens.insaight.dto.QuizUpdateRequest;
 
 @RestController
 @RequestMapping("/quiz/api")
 @CrossOrigin(origins = "http://localhost:5173")
 public class QuizController {
 
-    @Autowired
-    private QuizService quizService;
+    private final QuizService quizService;
+    private final CurrentUserProvider currentUser;
+    private final NoteService noteService;
 
     public record GenerateQuizRequest(
-        Integer userId,
         Integer noteId,
         String title,
         String notes,
@@ -41,23 +46,37 @@ public class QuizController {
         String questionType
     ) {}
 
-    public QuizController() { }
+    public QuizController(QuizService quizService, CurrentUserProvider currentUser, NoteService noteService) {
+        this.quizService = quizService;
+        this.currentUser = currentUser;
+        this.noteService = noteService;
+    }
 
     @PostMapping(value = "/generate-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter generateQuizStream(@RequestBody GenerateQuizRequest payload) {
-        SseEmitter emitter = new SseEmitter(120_000L); // 2-minute timeout
-
+        // Resolve security and note ownership on the request thread before the SSE
+        // response is opened; executor threads do not inherit this security context.
+        int userId = currentUser.getCurrentUserId();
+        Integer noteId = payload.noteId();
         String notes = payload.notes() != null ? payload.notes() : "";
+        if (noteId != null) {
+            NoteEntity note = noteService.getOwnedNote(noteId, userId);
+            notes = java.util.stream.Stream.of(note.getSummary(), note.getKeyPoints())
+                .filter(value -> value != null && !value.isBlank())
+                .collect(java.util.stream.Collectors.joining("\n"));
+        }
+        SseEmitter emitter = new SseEmitter(120_000L); // 2-minute timeout
+        final String sourceNotes = notes;
         String title = payload.title() != null ? payload.title() : "Generated Quiz";
         int numQuestions = payload.numQuestions() != null ? payload.numQuestions() : 5;
 
         CompletableFuture.runAsync(() -> {
             try {
                 QuizEntity savedQuiz = quizService.generateAndSaveQuiz(
-                    payload.userId(),
-                    payload.noteId(),
+                    userId,
+                    noteId,
                     title,
-                    notes,
+                    sourceNotes,
                     numQuestions,
                     statusMessage -> {
                         try {
@@ -86,38 +105,55 @@ public class QuizController {
     }
 
     @PostMapping("/postNewQuiz")
-    public QuizEntity postQuiz(@RequestBody QuizEntity quiz) {
-        return quizService.postQuiz(quiz);
+    public QuizEntity postQuiz(@RequestBody QuizCreateRequest request) {
+        int userId = currentUser.getCurrentUserId();
+        validateNote(request.noteId(), userId);
+        QuizEntity quiz = new QuizEntity(userId, request.noteId(), request.title(), request.sourceNotes(), request.questionCount(), request.questionsJson());
+        return quizService.postQuiz(quiz, userId);
     }
 
     @GetMapping("/getAllQuizzes")
     public List<QuizEntity> getAllQuizzes() {
-        return quizService.getAllQuizzes();
+        return quizService.getAllQuizzes(currentUser.getCurrentUserId());
     }
 
     @GetMapping("/getQuiz/{id}")
     public QuizEntity getQuizById(@PathVariable int id) {
-        return quizService.getQuizById(id);
+        return quizService.getQuizById(id, currentUser.getCurrentUserId());
     }
 
     @GetMapping("/getQuizzesByUser/{userId}")
     public List<QuizEntity> getQuizzesByUser(@PathVariable int userId) {
-        return quizService.getQuizzesByUserId(userId);
+        int authenticatedUserId = currentUser.getCurrentUserId();
+        if (userId != authenticatedUserId) throw new org.springframework.security.access.AccessDeniedException("User ID does not match authenticated user");
+        return quizService.getQuizzesByUserId(authenticatedUserId);
     }
 
     @GetMapping("/getQuizzesByNote/{noteId}")
     public List<QuizEntity> getQuizzesByNote(@PathVariable int noteId) {
-        return quizService.getQuizzesByNoteId(noteId);
+        int userId = currentUser.getCurrentUserId();
+        noteService.getOwnedNote(noteId, userId);
+        return quizService.getQuizzesByNoteId(userId, noteId);
     }
 
     @PutMapping("/putQuiz")
-    public QuizEntity putQuiz(@RequestParam int id, @RequestBody QuizEntity newQuizDetails) {
-        return quizService.putQuiz(id, newQuizDetails);
+    public QuizEntity putQuiz(@RequestParam int id, @RequestBody QuizUpdateRequest request) {
+        int userId = currentUser.getCurrentUserId();
+        QuizEntity existing = quizService.getQuizById(id, userId);
+        Integer requestedNote = request.noteId() != null ? request.noteId() : existing.getNoteId();
+        validateNote(requestedNote, userId);
+        QuizEntity details = new QuizEntity(userId, requestedNote, request.title(), request.sourceNotes(),
+            request.questionCount() != null ? request.questionCount() : 0, request.questionsJson());
+        return quizService.putQuiz(id, details, userId);
     }
 
     @DeleteMapping("/deleteQuiz/{id}")
     public String deleteQuiz(@PathVariable int id) {
-        return quizService.deleteQuiz(id);
+        return quizService.deleteQuiz(id, currentUser.getCurrentUserId());
+    }
+
+    private void validateNote(Integer noteId, int userId) {
+        if (noteId != null) noteService.getOwnedNote(noteId, userId);
     }
 
     @ExceptionHandler(NoSuchElementException.class)
@@ -130,6 +166,10 @@ public class QuizController {
      * Catches AI generation or validation errors, logs the full stack trace to the
      * server terminal, and returns msg in the frontend
      */
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public String handleForbidden(RuntimeException ex) { return ex.getMessage(); }
+
     @ExceptionHandler({IllegalStateException.class, IllegalArgumentException.class, RuntimeException.class})
     @ResponseStatus(HttpStatus.BAD_GATEWAY)
     public String handleGenerationError(RuntimeException ex) {

@@ -1,6 +1,8 @@
 import { apiFetch } from "../../utils/api";
 import quizTemplates from "./quizTemplates.json";
 
+class QuizAuthorizationError extends Error {}
+
 export async function generateQuizWithProgress(payload, onStatus = () => {}) {
   try {
     const response = await apiFetch("/quiz/api/generate-stream", {
@@ -13,7 +15,11 @@ export async function generateQuizWithProgress(payload, onStatus = () => {}) {
     });
 
     if (!response.ok || !response.body) {
-      throw new Error(`Server returned HTTP ${response.status}`);
+      const error = new Error(`Server returned HTTP ${response.status}`);
+      if ([401, 403, 404].includes(response.status)) {
+        throw new QuizAuthorizationError(error.message);
+      }
+      throw error;
     }
 
     const reader = response.body.getReader();
@@ -55,6 +61,7 @@ export async function generateQuizWithProgress(payload, onStatus = () => {}) {
     }
     throw new Error("Stream ended without quiz questions.");
   } catch (err) {
+    if (err instanceof QuizAuthorizationError) throw err;
     console.warn("Streaming quiz generation failed, falling back to local template:", err);
     onStatus("Server connection failed! Falling back to local quiz template...");
     return buildClientTemplateFallback(payload.notes, payload.numQuestions || 5);
@@ -71,6 +78,8 @@ function buildClientTemplateFallback(notes, count) {
     const tpl = quizTemplates[i % quizTemplates.length];
     return {
       id: i + 1,
+      ephemeral: true,
+      persisted: false,
       topic: tpl.topic,
       question: tpl.questionTemplate.replace("{snippet}", `"${snippet}..."`),
       options: [...tpl.options],

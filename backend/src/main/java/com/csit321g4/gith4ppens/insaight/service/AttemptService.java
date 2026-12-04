@@ -20,23 +20,24 @@ import com.csit321g4.gith4ppens.insaight.repository.AnswerRepository;
 import com.csit321g4.gith4ppens.insaight.repository.QuizAttemptRepository;
 import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
 import com.csit321g4.gith4ppens.insaight.repository.ResultRepository;
-import com.csit321g4.gith4ppens.insaight.repository.UserRepository;
+import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
+import org.springframework.security.access.AccessDeniedException;
 
 @Service
 public class AttemptService {
 
     private final QuizRepository quizzes;
-    private final UserRepository users;
+    private final CurrentUserProvider currentUser;
     private final QuizAttemptRepository attempts;
     private final AnswerRepository answers;
     private final ResultRepository results;
     private final ObjectMapper mapper = new ObjectMapper()
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
-    public AttemptService(QuizRepository quizzes, UserRepository users, QuizAttemptRepository attempts,
+    public AttemptService(QuizRepository quizzes, CurrentUserProvider currentUser, QuizAttemptRepository attempts,
                           AnswerRepository answers, ResultRepository results) {
         this.quizzes = quizzes;
-        this.users = users;
+        this.currentUser = currentUser;
         this.attempts = attempts;
         this.answers = answers;
         this.results = results;
@@ -44,22 +45,18 @@ public class AttemptService {
 
     @Transactional
     public AttemptResultResponse submit(SubmitAttemptRequest request) {
-        if (request.userId() == null || request.quizId() == null) {
-            throw new IllegalArgumentException("userId and quizId are required.");
+        int userId = currentUser.getCurrentUserId();
+        if (request == null || request.quizId() == null) {
+            throw new IllegalArgumentException("quizId is required.");
         }
-        if (!users.existsById(request.userId())) {
-            throw new NoSuchElementException("User not found.");
-        }
-        QuizEntity quiz = quizzes.findById(request.quizId())
-            .orElseThrow(() -> new NoSuchElementException("Quiz not found."));
-        if (quiz.getUserId() != null && !quiz.getUserId().equals(request.userId())) {
-            throw new IllegalArgumentException("This quiz belongs to another user.");
-        }
+        QuizEntity quiz = quizzes.findOwnedForUpdate(request.quizId(), userId)
+            .orElseThrow(() -> new AccessDeniedException("Quiz is unavailable to this user."));
 
         if (request.parentAttemptId() != null) {
-            QuizAttemptEntity parent = find(request.parentAttemptId());
-            if (!parent.getUserId().equals(request.userId())) {
-                throw new IllegalArgumentException("The original attempt belongs to another user.");
+            QuizAttemptEntity parent = attempts.findByAttemptIdAndUserId(request.parentAttemptId(), userId)
+                .orElseThrow(() -> new AccessDeniedException("Parent attempt is unavailable to this user."));
+            if (!java.util.Objects.equals(parent.getQuizId(), quiz.getQuizId())) {
+                throw new IllegalArgumentException("Parent attempt must belong to the submitted quiz.");
             }
         }
 
@@ -68,7 +65,7 @@ public class AttemptService {
             readQuestions(quiz), request.questionIds(), request.answers());
 
         QuizAttemptEntity attempt = attempts.save(new QuizAttemptEntity(
-            request.userId(), request.quizId(), request.parentAttemptId()));
+            userId, request.quizId(), request.parentAttemptId()));
 
         for (AttemptGrader.Graded g : graded) {
             answers.save(new AnswerEntity(attempt.getAttemptId(), g.question().id(), g.selectedIndex(),
@@ -82,17 +79,17 @@ public class AttemptService {
         return getResult(attempt.getAttemptId());
     }
 
+    @Transactional(readOnly = true)
     public AttemptResultResponse getResult(int attemptId) {
-        return toResponse(find(attemptId));
+        return toResponse(attempts.findByAttemptIdAndUserId(attemptId, currentUser.getCurrentUserId())
+            .orElseThrow(() -> new AccessDeniedException("Attempt is unavailable to this user.")));
     }
 
+    @Transactional(readOnly = true)
     public List<AttemptResultResponse> getResultsByUser(int userId) {
-        return attempts.findByUserIdOrderByAttemptedAtDesc(userId).stream().map(this::toResponse).toList();
-    }
-
-    private QuizAttemptEntity find(int attemptId) {
-        return attempts.findById(attemptId)
-            .orElseThrow(() -> new NoSuchElementException("Attempt not found."));
+        int authenticatedUserId = currentUser.getCurrentUserId();
+        if (userId != authenticatedUserId) throw new AccessDeniedException("User ID does not match authenticated user.");
+        return attempts.findByUserIdOrderByAttemptedAtDesc(authenticatedUserId).stream().map(this::toResponse).toList();
     }
 
     private List<AttemptGrader.Question> readQuestions(QuizEntity quiz) {

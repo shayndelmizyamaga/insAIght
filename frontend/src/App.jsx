@@ -303,11 +303,12 @@ function App() {
       const isExistingNote = selectedNoteId !== null;
 
       const noteData = {
-        materialId: selectedMaterialId,
         summary: notes.summary,
         keyPoints: notes.keyPoints.join("\n"),
         isFinalized: action !== "save",
       };
+
+      if (!isExistingNote) noteData.materialId = selectedMaterialId;
 
       const url = isExistingNote
         ? `/note/api/putNote?id=${selectedNoteId}`
@@ -546,7 +547,6 @@ function App() {
         {page === "quiz-gen" && (
           <QuizGenerator
             finalizedNotes={displayedResult}
-            userId={currentUser?.userId ?? null}
             noteId={selectedNoteId}
             onQuizGenerated={handleQuizGenerated}
             onBack={handleBackToSummary}

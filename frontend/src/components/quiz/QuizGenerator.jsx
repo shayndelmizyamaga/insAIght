@@ -10,7 +10,6 @@ const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
  */
 export default function QuizGenerator({
   finalizedNotes,
-  userId = null,
   noteId = null,
   onQuizGenerated,
   onBack,
@@ -35,7 +34,6 @@ export default function QuizGenerator({
           ].filter(Boolean).join("\n");
       const questions = await generateQuizFromNotes(
         {
-          userId,
           noteId,
           title: finalizedNotes?.title || "Generated Quiz",
           notes,

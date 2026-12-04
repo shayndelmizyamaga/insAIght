@@ -106,10 +106,6 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            materialId,
-            userId: materials.find(
-              (material) => material.materialId === materialId
-            )?.userId ?? 0,
             title: editTitle.trim(),
             content: editContent.trim(),
           }),
@@ -263,7 +259,6 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     }
 
     const lesson = {
-      userId: 1,
       title: title.trim(),
       content: content.trim(),
     };

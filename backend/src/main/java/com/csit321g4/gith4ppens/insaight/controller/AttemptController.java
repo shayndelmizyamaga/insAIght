@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import com.csit321g4.gith4ppens.insaight.dto.AttemptResultResponse;
 import com.csit321g4.gith4ppens.insaight.dto.SubmitAttemptRequest;
 import com.csit321g4.gith4ppens.insaight.service.AttemptService;
+import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
 
 @RestController
 @RequestMapping("/attempt/api")
@@ -17,25 +18,42 @@ import com.csit321g4.gith4ppens.insaight.service.AttemptService;
 public class AttemptController {
 
     private final AttemptService attemptService;
+    private final CurrentUserProvider currentUser;
 
-    public AttemptController(AttemptService attemptService) {
+    public AttemptController(AttemptService attemptService, CurrentUserProvider currentUser) {
         this.attemptService = attemptService;
+        this.currentUser = currentUser;
     }
 
     @PostMapping("/submit")
     @ResponseStatus(HttpStatus.CREATED)
     public AttemptResultResponse submit(@RequestBody SubmitAttemptRequest request) {
+        currentUser.getCurrentUserId();
         return attemptService.submit(request);
     }
 
     @GetMapping("/getResult/{attemptId}")
     public AttemptResultResponse getResult(@PathVariable("attemptId") int attemptId) {
+        currentUser.getCurrentUserId();
         return attemptService.getResult(attemptId);
     }
 
     @GetMapping("/getResultsByUser/{userId}")
     public List<AttemptResultResponse> getResultsByUser(@PathVariable("userId") int userId) {
+        currentUser.getCurrentUserId();
         return attemptService.getResultsByUser(userId);
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    @ResponseStatus(HttpStatus.FORBIDDEN)
+    public Map<String, String> forbidden(org.springframework.security.access.AccessDeniedException e) {
+        return Map.of("message", e.getMessage());
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String, String> conflict(IllegalStateException e) {
+        return Map.of("message", e.getMessage());
     }
 
     @ExceptionHandler(NoSuchElementException.class)
