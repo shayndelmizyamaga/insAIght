@@ -1,17 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { identifyWeakTopics } from "../../utils/weakTopics";
 import { apiFetch } from "../../utils/api";
+import { getLessonImportError, LESSON_IMPORT_ACCEPT, readLessonFile } from "../../utils/lessonImport";
+import { dailyInsights } from "./dailyInsights";
 import "./Dashboard.css";
 
-const messages = [
-  ["Small steps matter.", "Learn at your own pace."],
-  ["Make it stick.", "Try explaining one idea in your own words."],
-  ["Give it another look.", "A quick review today makes recall easier tomorrow."],
-  ["Leave room for questions.", "Write down one thing you want to understand better."],
-  ["Take a breath.", "A short break can make your next study session better."],
-];
-
-const supportedFiles = /\.(pdf|docx|txt)$/i;
 const displayDate = new Intl.DateTimeFormat("en-US", {
   weekday: "long", month: "long", day: "numeric",
 });
@@ -21,58 +14,40 @@ const openedDate = new Intl.DateTimeFormat("en-US", {
 
 function QuickUpload({ onUseMaterial }) {
   const input = useRef(null);
-  const readId = useRef(0);
+  const importRequest = useRef(null);
   const [file, setFile] = useState(null);
   const [dragging, setDragging] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => () => {
-    readId.current += 1;
+    importRequest.current?.abort();
   }, []);
 
   function selectFile(files) {
-    if (!files.length) return;
-    const [candidate] = files;
-    if (files.length !== 1) {
-      setError("Choose one file at a time.");
-    } else if (!supportedFiles.test(candidate.name)) {
-      setError("Choose a PDF, DOCX, or TXT file.");
-    } else if (candidate.size === 0) {
-      setError("This file is empty. Choose a file that contains your notes.");
-    } else {
-      setError("");
-      setFile(candidate);
-    }
+    if (!files.length || importRequest.current) return;
+    const message = getLessonImportError(files);
+    setFile(message ? null : files[0]);
+    setError(message);
   }
 
   async function proceed() {
-    const currentRead = ++readId.current;
-    const title = file.name.replace(supportedFiles, "");
-    if (!/\.txt$/i.test(file.name)) {
-      onUseMaterial({
-        title,
-        message: "Document extraction is unavailable. Copy the text from your file and paste it into Lesson Content.",
-      });
-      return;
-    }
+    if (!file || importRequest.current) return;
 
+    const controller = new AbortController();
+    const { signal } = controller;
+    importRequest.current = controller;
     setReading(true);
+    setDragging(false);
     setError("");
     try {
-      const content = await file.text();
-      if (currentRead !== readId.current) return;
-      if (!content.trim()) {
-        setError("This TXT file contains no study text. Choose another file.");
-        return;
-      }
-      onUseMaterial({ title, content });
-    } catch {
-      if (currentRead === readId.current) {
-        setError("The file could not be read. Try selecting it again.");
-      }
+      const draft = await readLessonFile(file, signal);
+      if (!signal.aborted) onUseMaterial(draft);
+    } catch (error) {
+      if (!signal.aborted) setError(error.message);
     } finally {
-      if (currentRead === readId.current) setReading(false);
+      importRequest.current = null;
+      if (!signal.aborted) setReading(false);
     }
   }
 
@@ -85,11 +60,8 @@ function QuickUpload({ onUseMaterial }) {
         onDragOver={(event) => {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
-          const compatible = [...event.dataTransfer.items].some(
-            (item) => item.kind === "file" &&
-              (!item.type || ["application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"].includes(item.type))
-          ) || [...event.dataTransfer.files].some((candidate) => supportedFiles.test(candidate.name));
-          setDragging(!reading && compatible);
+          event.dataTransfer.dropEffect = reading ? "none" : "copy";
+          setDragging(!reading);
         }}
         onDragLeave={(event) => {
           if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
@@ -99,7 +71,7 @@ function QuickUpload({ onUseMaterial }) {
         onDrop={(event) => {
           event.preventDefault();
           setDragging(false);
-          if (!reading) selectFile(event.dataTransfer.files);
+          selectFile(event.dataTransfer.files);
         }}
       >
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -110,8 +82,9 @@ function QuickUpload({ onUseMaterial }) {
         <input
           ref={input}
           type="file"
-          accept=".pdf,.docx,.txt"
+          accept={LESSON_IMPORT_ACCEPT}
           hidden
+          disabled={reading}
           onChange={(event) => {
             selectFile(event.target.files);
             event.target.value = "";
@@ -120,7 +93,7 @@ function QuickUpload({ onUseMaterial }) {
         <button className="dashboard-button" type="button" disabled={reading} onClick={() => input.current.click()}>
           {file ? "Replace File" : "Browse Files"}
         </button>
-        <small>Supports PDF, DOCX, and TXT</small>
+        <small>Supports PDF and TXT (up to 10 MB)</small>
       </div>
       {file && (
         <div className="dashboard-file">
@@ -299,9 +272,25 @@ function Dashboard({ user, theme, openedNotes, quizHistory, onStartStudying, onO
     ? Math.round(quizHistory.reduce((sum, attempt) => sum + attempt.percentage, 0) / quizHistory.length)
     : null;
 
-  const today = new Date();
-  const day = Math.floor(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) / 86400000);
-  const [quote, supportingMessage] = messages[day % messages.length];
+const [today, setToday] = useState(() => new Date());
+
+useEffect(() => {
+  const interval = setInterval(() => {
+    setToday(new Date());
+  }, 60 * 1000);
+
+  return () => clearInterval(interval);
+}, []);
+
+const day = Math.floor(
+  Date.UTC(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate()
+  ) / 86400000
+);
+
+const todaysInsight = dailyInsights[day % dailyInsights.length];
 
   return (
     <main className="dashboard" ref={dashboardRef}>
@@ -387,8 +376,8 @@ function Dashboard({ user, theme, openedNotes, quizHistory, onStartStudying, onO
         <section className="dashboard-insight">
           <h2>Today’s insAIght</h2>
           <blockquote>
-            <strong>{quote}</strong>
-            <p>{supportingMessage}</p>
+            <strong>“{todaysInsight.quote}”</strong>
+            <p>— {todaysInsight.author}</p>
           </blockquote>
         </section>
       </div>

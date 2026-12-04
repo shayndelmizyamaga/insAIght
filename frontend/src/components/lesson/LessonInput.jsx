@@ -2,49 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import "./lesson.css";
 import { apiFetch } from "../../utils/api";
-
-const MAX_IMPORT_BYTES = 10_000_000;
-const IMPORT_EXTENSION = /\.(txt|pdf)$/i;
+import { getLessonImportError, LESSON_IMPORT_ACCEPT, readLessonFile } from "../../utils/lessonImport";
 
 function formatImportSize(bytes) {
   if (bytes < 1_000) return `${bytes} B`;
   if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(1)} KB`;
   return `${(bytes / 1_000_000).toFixed(2)} MB`;
-}
-
-async function readPdfText(file, signal) {
-  const [pdfjs, { default: workerUrl }, buffer] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-    file.arrayBuffer(),
-  ]);
-  signal.throwIfAborted();
-
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-  const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
-  const cancel = () => {
-    void task.destroy().catch(() => {});
-  };
-  signal.addEventListener("abort", cancel, { once: true });
-
-  try {
-    const pdf = await task.promise;
-    const pages = [];
-    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      signal.throwIfAborted();
-      const page = await pdf.getPage(pageNumber);
-      const { items } = await page.getTextContent();
-      const pageText = items
-        .map((item) => item.str === undefined ? "" : item.str + (item.hasEOL ? "\n" : ""))
-        .join("")
-        .trim();
-      if (pageText) pages.push(pageText);
-    }
-    return pages.join("\n\n");
-  } finally {
-    signal.removeEventListener("abort", cancel);
-    if (!signal.aborted) await task.destroy();
-  }
 }
 
 function LessonInput({ onSubmitLesson, initialDraft }) {
@@ -250,19 +213,8 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
   const selectImportFile = (files) => {
     if (!files.length || importRequest.current) return;
 
-    const [file] = files;
-    let message = "";
-    if (files.length > 1) {
-      message = "Choose one file at a time.";
-    } else if (!IMPORT_EXTENSION.test(file.name)) {
-      message = "Choose a .TXT or .PDF file.";
-    } else if (file.size > MAX_IMPORT_BYTES) {
-      message = "This file is larger than 10 MB. Choose a smaller file.";
-    } else if (file.size === 0) {
-      message = "This file is empty. Choose a file that contains lesson text.";
-    }
-
-    setSelectedFile(message ? null : file);
+    const message = getLessonImportError(files);
+    setSelectedFile(message ? null : files[0]);
     setImportError(message);
   };
 
@@ -276,21 +228,9 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
     setImportError("");
     setImportSuccess("");
 
-    const isPdf = /\.pdf$/i.test(selectedFile.name);
     try {
-      const text = isPdf
-        ? await readPdfText(selectedFile, signal)
-        : await selectedFile.text();
+      const { title: suggestedTitle, content: text } = await readLessonFile(selectedFile, signal);
       if (signal.aborted) return;
-
-      if (!text.trim()) {
-        setImportError(isPdf
-          ? "This PDF has no extractable text. Scanned and image-only PDFs are unsupported."
-          : "This TXT file contains no lesson text.");
-        return;
-      }
-
-      const suggestedTitle = selectedFile.name.replace(IMPORT_EXTENSION, "").trim();
       if (
         ((suggestedTitle && title) || content) &&
         !window.confirm("Replace the existing lesson fields with this file’s title and text?")
@@ -304,12 +244,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
       setImportSuccess("File imported. Review the lesson title and content before submitting.");
       closeImportDialog();
     } catch (error) {
-      if (signal.aborted) return;
-      if (error.name === "PasswordException") {
-        setImportError("This PDF is password-protected. Choose an unlocked copy.");
-      } else {
-        setImportError(`Could not read this ${isPdf ? "PDF" : "TXT"} file. Try another file.`);
-      }
+      if (!signal.aborted) setImportError(error.message);
     } finally {
       if (importRequest.current === controller) {
         importRequest.current = null;
@@ -379,7 +314,6 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
 
         {/* CREATE - Lesson input form */}
         <div className="lesson-editor">
-          {initialDraft?.message && <p role="status">{initialDraft.message}</p>}
           <form onSubmit={handleSubmit} noValidate>
             <div className="lesson-field">
               <label htmlFor="lesson-title">
@@ -512,7 +446,7 @@ function LessonInput({ onSubmitLesson, initialDraft }) {
             <input
               ref={fileInput}
               type="file"
-              accept=".txt,.pdf"
+              accept={LESSON_IMPORT_ACCEPT}
               hidden
               disabled={isImporting}
               onChange={(event) => {
