@@ -57,3 +57,188 @@ body {
   color: var(--text-primary);
   transition: background-color 0.25s ease, color 0.25s ease;
 }
+
+@media (min-width: 1121px) {
+  .study-content {
+    --study-page-padding: 22px 32px 34px;
+    --study-panel-padding: 23px;
+    --study-panel-radius: 12px;
+  }
+
+  .study-content :is(.lesson-page, .summary-page, .notes-page, .my-notes-page, .edit-profile) {
+    min-height: calc(100dvh - var(--banner-height));
+    font-size: 14px;
+  }
+
+  .study-content :is(.lesson-main, .summary-main, .notes-main) {
+    padding: 22px 0 34px;
+  }
+
+  .study-content :is(.my-notes-page, .edit-profile, .results-page) {
+    padding: var(--study-page-padding);
+  }
+
+  .study-content :is(.lesson-heading, .summary-header, .notes-header, .my-notes-header, .edit-profile-header) {
+    margin-bottom: 21px;
+  }
+
+  .study-content :is(.lesson-heading, .summary-header, .notes-header, .my-notes-header, .edit-profile-header, .results-page) h1 {
+    margin: 0 0 8px;
+    font-size: 33px;
+    line-height: 1.15;
+  }
+
+  .study-content :is(.lesson-heading, .summary-header, .notes-header, .my-notes-header, .edit-profile-header) p {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .study-content :is(.lesson-editor, .summary-card, .notes-card, .edit-profile-form) {
+    padding: var(--study-panel-padding);
+    border-radius: var(--study-panel-radius);
+  }
+
+  .study-content :is(.lesson-editor, .summary-card, .notes-card, .edit-profile-form, .results-section) h2 {
+    margin: 0 0 10px;
+    font-size: 16px;
+  }
+
+  .study-content .lesson-editor form {
+    gap: 18px;
+  }
+
+  .study-content .lesson-field {
+    gap: 8px;
+  }
+
+  .study-content :is(.lesson-field input, .lesson-field textarea, .material-edit-input, .material-edit-textarea, .notes-textarea, .notes-point textarea) {
+    padding: 10px 12px;
+    line-height: 1.5;
+  }
+
+  .study-content :is(.lesson-field input, .material-edit-input) {
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .study-content .lesson-field textarea {
+    height: 232px;
+    min-height: 160px;
+  }
+
+  .study-content :is(.summary-back, .notes-back) {
+    margin-bottom: 15px;
+  }
+
+  .study-content :is(.summary-content, .notes-content, .my-notes-grid) {
+    gap: 15px;
+  }
+
+  .study-content :is(.summary-points, .notes-points) {
+    gap: 12px;
+  }
+
+  .study-content :is(.summary-demo, .notes-demo, .material-edit-form) {
+    padding: 14px 16px;
+  }
+
+  .study-content :is(.summary-label, .notes-label) {
+    margin-bottom: 9px;
+  }
+
+  .study-content .summary-text {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+
+  .study-content :is(.summary-state, .my-notes-empty) {
+    padding: 38px 20px;
+    border-radius: var(--study-panel-radius);
+  }
+
+  .study-content .my-note-card {
+    min-height: 175px;
+    padding: 19px;
+    border-radius: var(--study-panel-radius);
+  }
+
+  .study-content :is(.my-note-card, .my-notes-empty) h2 {
+    margin-bottom: 8px;
+    font-size: 16px;
+  }
+
+  .study-content .my-note-top {
+    margin-bottom: 12px;
+  }
+
+  .study-content .my-note-icon {
+    width: 34px;
+    height: 34px;
+    font-size: 16px;
+  }
+
+  .study-content .my-note-footer {
+    padding-top: 15px;
+  }
+
+  .study-content :is(.quiz-card, .answering-card) {
+    margin-block: 22px;
+    padding: 18px;
+    font-size: 14px;
+  }
+
+  .study-content .quiz-card-header {
+    gap: 12px;
+  }
+
+  .study-content :is(.quiz-card-header h2, .question-title) {
+    font-size: 17px;
+  }
+
+  .study-content :is(.quiz-card-header, .source-preview, .form-group, .answering-header, .question-title, .options-container) {
+    margin-bottom: 12px;
+  }
+
+  .study-content .options-container {
+    gap: 9px;
+  }
+
+  .study-content :is(.source-preview, .form-control, .edit-profile-form input:not([type="checkbox"])) {
+    padding: 9px 11px;
+  }
+
+  .study-content :is(.form-label, .option-btn, .results-page) {
+    font-size: 14px;
+  }
+
+  .study-content .results-section {
+    margin: 15px 0;
+    padding: 14px 16px;
+  }
+
+  .study-content .answer-list li {
+    padding-block: 9px;
+  }
+
+  .study-content :is(.results-actions, .password-form) {
+    margin-top: 16px;
+  }
+
+  .study-content .edit-profile-form {
+    gap: 10px;
+  }
+
+  .study-content .edit-profile-form button {
+    margin-top: 8px;
+  }
+
+  .study-content :is(
+    .lesson-actions button, .material-save-btn, .material-cancel-btn, .material-edit-btn, .material-delete-btn,
+    .summary-footer button, .summary-state button, .notes-add, .notes-cancel, .notes-finalize, .my-note-footer button,
+    .quiz-card button, .answering-card button, .results-actions button, .edit-profile-form button
+  ) {
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: 7px;
+  }
+}

@@ -61,6 +61,187 @@
   text-align: left;
 }
 
+.lesson-content-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.lesson-import-button,
+.lesson-import-close {
+  padding: 8px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.lesson-import-button:hover:not(:disabled, [aria-disabled="true"]),
+.lesson-import-close:hover {
+  background: var(--bg-primary);
+  border-color: var(--accent);
+}
+
+.lesson-import-button:focus-visible,
+.lesson-import-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lesson-import-button:disabled,
+.lesson-import-button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lesson-import-status {
+  color: var(--text-secondary);
+  font-size: 14px;
+  margin: 0;
+  text-align: left;
+}
+
+.lesson-import-status:empty {
+  position: absolute;
+}
+
+.lesson-import-dialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: clamp(16px, 5vw, 28px);
+  overflow: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: 0 20px 64px rgb(0 0 0 / 25%);
+  text-align: left;
+}
+
+.lesson-import-dialog::backdrop {
+  background: rgb(32 27 24 / 62%);
+}
+
+.lesson-import-header,
+.lesson-import-file,
+.lesson-import-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.lesson-import-header,
+.lesson-import-file {
+  justify-content: space-between;
+}
+
+.lesson-import-header h2 {
+  margin: 0;
+  font-size: 23px;
+}
+
+.lesson-import-close {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 8px;
+}
+
+.lesson-import-description {
+  margin: 8px 0 20px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.lesson-import-dropzone {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: var(--bg-primary);
+  text-align: center;
+}
+
+.lesson-import-dropzone.is-dragging {
+  background: color-mix(in srgb, var(--accent) 22%, var(--bg-primary));
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.lesson-import-icon {
+  color: var(--text-primary);
+}
+
+.lesson-import-dropzone p {
+  margin: 0;
+  font-weight: 650;
+}
+
+.lesson-import-dropzone small {
+  color: var(--text-secondary);
+}
+
+.lesson-import-selection {
+  display: grid;
+  gap: 8px;
+}
+
+.lesson-import-selection:not(:empty) {
+  margin-top: 14px;
+}
+
+.lesson-import-file {
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.lesson-import-file span:first-child {
+  overflow-wrap: anywhere;
+}
+
+.lesson-import-file span:last-child {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.lesson-import-dialog .lesson-import-error {
+  margin-top: 12px;
+}
+
+[data-theme="dark"] .lesson-import-error {
+  color: #ffb8ae;
+}
+
+.lesson-import-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.lesson-import-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #302012;
+}
+
+.lesson-import-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  background: #849461;
+}
+
 .lesson-field input,
 .lesson-field textarea {
   width: 100%;

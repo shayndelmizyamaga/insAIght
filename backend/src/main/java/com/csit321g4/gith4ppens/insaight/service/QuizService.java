@@ -1,133 +1,209 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
-import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
-import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.NoSuchElementException;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.io.InputStream;
-import java.util.*;
+import com.csit321g4.gith4ppens.insaight.entity.QuestionEntity;
+import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
+import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
+import com.csit321g4.gith4ppens.insaight.service.AiQuizGeneratorService.GeneratedQuestion;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
-@Service 
+@Service
 public class QuizService {
-    
+
+    private static final Logger logger = LoggerFactory.getLogger(QuizService.class);
+
     @Autowired
-    QuizRepository quizRepo;
+    private QuizRepository quizRepo;
 
-    private ObjectMapper objectMapper = new ObjectMapper();
+    @Autowired
+    private QuestionService questionService;
 
-    public QuizService() { } // Default constructor
+    @Autowired
+    private AiQuizGeneratorService aiQuizGeneratorService;
 
-    // These sets of functions are used to generate a quiz based on the 
-    // source notes and number of questions provided by the user. 
-    // The generated quiz is then saved to the database.
-    // This uses quizTemplates.json as a baseline for 'generating' questions for the sake of modularity.
-    public QuizEntity generateAndSaveQuiz(String title, String sourceNotes, int numQuestions) {
-        String snippet = (sourceNotes != null && sourceNotes.length() > 60) ? sourceNotes.substring(0, 60) + "..." : (sourceNotes != null ? sourceNotes : "Lesson summary");
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private record PersistedQuestion(
+        int id,
+        String topic,
+        String question,
+        List<String> options,
+        Integer correctAnswer
+    ) {}
+
+    private record TemplateItem(
+        String topic,
+        String questionTemplate,
+        List<String> options,
+        Integer correctAnswer
+    ) {}
+
+    public QuizService() { }
+
+    @Transactional
+    public QuizEntity generateAndSaveQuiz(
+            Integer userId,
+            Integer noteId,
+            String title,
+            String sourceNotes,
+            int numQuestions,
+            java.util.function.Consumer<String> statusCallback) {
+
+        if (userId == null || userId <= 0) {
+            throw new IllegalArgumentException("Authenticated user is required to generate a quiz.");
+        }
+
         int count = Math.max(1, Math.min(10, numQuestions));
+        List<GeneratedQuestion> questionsToPersist;
 
-        // 1. Load from quizTemplates.json
-        List<Map<String, Object>> templates = loadTemplates();
-        List<Map<String, Object>> generatedQuestions = new ArrayList<>();
-
-        if (!templates.isEmpty()) {
-            for (int i = 0; i < count; i++) {
-                Map<String, Object> template = templates.get(i % templates.size());
-                int cycleNum = (i / templates.size()) + 1; // Calculate cycle number
-
-                String baseTopic = template.get("topic").toString();
-                String topic = cycleNum > 1 ? baseTopic + " " + cycleNum : baseTopic; // Append cycle number if greater than 1
-
-                String rawTemplate = template.get("questionTemplate").toString();
-                String questionText = rawTemplate.replace("{snippet}", snippet);
-
-                Map<String, Object> questionObj = new HashMap<>();
-                questionObj.put("id", i + 1);
-                questionObj.put("topic", topic);
-                questionObj.put("question", questionText);
-                questionObj.put("options", template.get("options"));
-                questionObj.put("correctAnswer", template.get("correctAnswer"));
-
-                generatedQuestions.add(questionObj);
-            }
-        }
-
-        // 2. Convert generatedQuestions to JSON string to store inside MySQL
-        String questionsJson = "";
+        // Tier 1: Gemini AI
         try {
-            questionsJson = objectMapper.writeValueAsString(generatedQuestions);
-        } catch (Exception e) {
-            questionsJson = "[]"; // falls back to an empty array
+            questionsToPersist = aiQuizGeneratorService.generateQuestionsFromNotes(
+                sourceNotes, count, statusCallback
+            );
+        } catch (Exception aiEx) {
+            // Tier 2: Backend local template fallback (still saves to MySQL)
+            logger.warn(
+                "AI quiz generation failed ({}); using the local quiz templates.",
+                aiEx.getClass().getSimpleName()
+            );
+            statusCallback.accept("All AI models failed! Falling back to a quiz template...");
+            questionsToPersist = generateFromLocalTemplates(sourceNotes, count);
+    }
+
+        List<PersistedQuestion> persistedQuestions = new ArrayList<>();
+
+        for (GeneratedQuestion item : questionsToPersist) {
+            QuestionEntity qEntity = new QuestionEntity();
+            qEntity.setTopic(item.topic());
+            qEntity.setQuestion(item.question());
+            qEntity.setOptions(new ArrayList<>(item.options()));
+            qEntity.setCorrectAnswer(item.correctAnswer());
+
+            qEntity = questionService.postQuestion(qEntity);
+
+            persistedQuestions.add(new PersistedQuestion(
+                qEntity.getId(),
+                qEntity.getTopic(),
+                qEntity.getQuestion(),
+                qEntity.getOptions(),
+                qEntity.getCorrectAnswer()
+            ));
         }
 
-        // 3. Create Entity and save to MySQL DB
+        String questionsJson;
+        try {
+            questionsJson = objectMapper.writeValueAsString(persistedQuestions);
+        } catch (Exception e) {
+            questionsJson = "[]";
+        }
+
         QuizEntity newQuiz = new QuizEntity(
-            title != null ? title : "Untitled Quiz",
-            sourceNotes != null ? sourceNotes : "No source notes provided.",
-            count,
+            userId,
+            noteId,
+            (title != null && !title.isBlank()) ? title : "Untitled Quiz",
+            (sourceNotes != null && !sourceNotes.isBlank()) ? sourceNotes : "No source notes provided.",
+            persistedQuestions.size(),
             questionsJson
         );
 
         return quizRepo.save(newQuiz);
     }
 
-    // Helper method to read quizTemplates.json
-    private List<Map<String, Object>> loadTemplates() {
-        try {
-            InputStream inputStream = new ClassPathResource("quizTemplates.json").getInputStream();
-            return objectMapper.readValue(inputStream, new TypeReference<List<Map<String, Object>>>() {});
+    private List<GeneratedQuestion> generateFromLocalTemplates(String sourceNotes, int count) {
+        String cleanNotes = (sourceNotes != null && !sourceNotes.isBlank())
+            ? sourceNotes.trim()
+            : "your submitted lesson notes";
+
+        String[] segments = cleanNotes.split("(?<=[.!?])\\s+|\\r?\\n+");
+        List<String> validSegments = new ArrayList<>();
+        for (String seg : segments) {
+            String trimmed = seg.trim();
+            if (!trimmed.isEmpty()) {
+                validSegments.add(trimmed.length() > 70 ? trimmed.substring(0, 70) + "..." : trimmed);
+            }
+        }
+        if (validSegments.isEmpty()) {
+            validSegments.add(cleanNotes.length() > 70 ? cleanNotes.substring(0, 70) + "..." : cleanNotes);
+        }
+
+        try (InputStream is = new ClassPathResource("quizTemplates.json").getInputStream()) {
+            TemplateItem[] templates = objectMapper.readValue(is, TemplateItem[].class);
+            List<GeneratedQuestion> fallbackList = new ArrayList<>();
+
+            for (int i = 0; i < count; i++) {
+                TemplateItem tpl = templates[i % templates.length];
+                int cycle = (i / templates.length) + 1;
+                String snippet = validSegments.get(i % validSegments.size());
+
+                String topic = cycle > 1 ? tpl.topic() + " " + cycle : tpl.topic();
+                String questionText = tpl.questionTemplate().replace("{snippet}", "\"" + snippet + "\"");
+
+                fallbackList.add(new GeneratedQuestion(
+                    topic,
+                    questionText,
+                    new ArrayList<>(tpl.options()),
+                    tpl.correctAnswer() != null ? tpl.correctAnswer() : 0
+                ));
+            }
+            return fallbackList;
         } catch (Exception e) {
-            System.out.println("Error loading quizTemplates.json: " + e.getMessage());
-            return Collections.emptyList();
+            throw new RuntimeException("Both AI generation and local template fallback failed.", e);
         }
     }
 
-    ///////////////////////////////////////////////////
-
-    // Create
-    public QuizEntity postQuiz(QuizEntity quiz) {
+    public QuizEntity postQuiz(QuizEntity quiz, int userId) {
+        quiz.setUserId(userId);
         return quizRepo.save(quiz);
     }
 
-    // Read
-    public List<QuizEntity> getAllQuizzes() {
-        return quizRepo.findAll();
+    public List<QuizEntity> getAllQuizzes(int userId) {
+        return quizRepo.findByUserId(userId);
     }
 
-    public QuizEntity getQuizById(int id) {
-        return quizRepo.findById(id).orElse(null);
+    public List<QuizEntity> getQuizzesByUserId(Integer userId) {
+        return quizRepo.findByUserId(userId);
     }
 
-    // Update
-    @SuppressWarnings ("finally")
-    public QuizEntity putQuiz(int id, QuizEntity newQuizDetails) {
-        QuizEntity quiz = new QuizEntity();
-        try {
-            quiz = quizRepo.findById(id).get();
-            quiz.setSourceNotes(newQuizDetails.getSourceNotes());
-            quiz.setQuestionCount(newQuizDetails.getQuestionCount());
-            quiz.setQuestionsJson(newQuizDetails.getQuestionsJson());
-        } catch (NoSuchElementException e) {
-            System.out.println("Quiz ID " + id + " does not exist!");
-        } finally {
-            return quizRepo.save(quiz);
+    public List<QuizEntity> getQuizzesByNoteId(Integer userId, Integer noteId) {
+        return quizRepo.findByUserIdAndNoteId(userId, noteId);
+    }
+
+    public QuizEntity getQuizById(int id, int userId) {
+        return quizRepo.findByQuizidAndUserId(id, userId)
+            .orElseThrow(() -> new NoSuchElementException("Quiz ID " + id + " does not exist!"));
+    }
+
+    public QuizEntity putQuiz(int id, QuizEntity newQuizDetails, int userId) {
+        QuizEntity quiz = quizRepo.findByQuizidAndUserId(id, userId)
+            .orElseThrow(() -> new NoSuchElementException("Quiz ID " + id + " does not exist!"));
+
+        if (newQuizDetails.getTitle() != null) quiz.setTitle(newQuizDetails.getTitle());
+        quiz.setNoteId(newQuizDetails.getNoteId());
+        if (newQuizDetails.getSourceNotes() != null) quiz.setSourceNotes(newQuizDetails.getSourceNotes());
+        if (newQuizDetails.getQuestionCount() > 0) quiz.setQuestionCount(newQuizDetails.getQuestionCount());
+        if (newQuizDetails.getQuestionsJson() != null) quiz.setQuestionsJson(newQuizDetails.getQuestionsJson());
+
+        return quizRepo.save(quiz);
+    }
+
+    public String deleteQuiz(int id, int userId) {
+        java.util.Optional<QuizEntity> ownedQuiz = quizRepo.findByQuizidAndUserId(id, userId);
+        if (ownedQuiz.isEmpty()) {
+            return "Quiz with ID " + id + " does not exist.";
         }
-    }
-
-    // Delete
-    public String deleteQuiz(int id) {
-        String msg = "";
-        if (quizRepo.existsById(id)) {
-            quizRepo.deleteById(id);
-            msg = "Quiz with ID " + id + " deleted successfully.";
-        } else {
-            msg = "Quiz with ID " + id + " does not exist.";
-        }
-        return msg; 
+        quizRepo.delete(ownedQuiz.get());
+        return "Quiz with ID " + id + " deleted successfully.";
     }
 }

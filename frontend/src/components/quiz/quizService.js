@@ -1,52 +1,89 @@
-import quizTemplates from './quizTemplates.json';
+import { apiFetch } from "../../utils/api";
+import quizTemplates from "./quizTemplates.json";
 
-/**
- * Service to generate dynamic quiz questions based on notes and dynamic count selection.
- */
-export async function generateQuizFromNotes(finalizedNotes, numQuestions = 5, signal) {
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+class QuizAuthorizationError extends Error {}
 
-  if (signal?.aborted) {
-    throw new Error("Generation aborted");
-  }
-
-  if (!finalizedNotes) {
-    throw new Error("No finalized notes available to generate quiz.");
-  }
-
-  let rawText = "";
-  if (typeof finalizedNotes === 'string') {
-    rawText = finalizedNotes;
-  } else if (typeof finalizedNotes === 'object') {
-    rawText = finalizedNotes.summary || finalizedNotes.title || JSON.stringify(finalizedNotes);
-  }
-
-  const snippet = rawText.length > 60 ? rawText.slice(0, 60) + '...' : rawText;
-
-  const count = Math.max(1, Math.min(10, numQuestions));
-  const generatedQuestions = [];
-
-  for (let i = 0; i < count; i++) {
-    const template = quizTemplates[i % quizTemplates.length];
-    const cycleNum = Math.floor(i / quizTemplates.length) + 1;
-    
-    generatedQuestions.push({
-      id: i + 1,
-      topic: cycleNum > 1 ? `${template.topic} ${cycleNum}` : template.topic,
-      question: template.questionTemplate.replace('{snippet}', snippet),
-      options: [...template.options],
-      correctAnswer: template.correctAnswer
+export async function generateQuizWithProgress(payload, onStatus = () => {}) {
+  try {
+    const response = await apiFetch("/quiz/api/generate-stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(payload),
     });
+
+    if (!response.ok || !response.body) {
+      const error = new Error(`Server returned HTTP ${response.status}`);
+      if ([401, 403, 404].includes(response.status)) {
+        throw new QuizAuthorizationError(error.message);
+      }
+      throw error;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let currentEvent = "message";
+    let generatedQuestions = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          const data = line.slice(5).trim();
+          if (!data) continue;
+
+          if (currentEvent === "status") {
+            onStatus(data);
+          } else if (currentEvent === "complete") {
+            generatedQuestions = JSON.parse(data);
+          } else if (currentEvent === "error") {
+            throw new Error(data);
+          }
+        } else if (line === "") {
+          currentEvent = "message";
+        }
+      }
+    }
+
+    if (generatedQuestions && generatedQuestions.length > 0) {
+      return generatedQuestions;
+    }
+    throw new Error("Stream ended without quiz questions.");
+  } catch (err) {
+    if (err instanceof QuizAuthorizationError) throw err;
+    console.warn("Streaming quiz generation failed, falling back to local template:", err);
+    onStatus("Server connection failed! Falling back to local quiz template...");
+    return buildClientTemplateFallback(payload.notes, payload.numQuestions || 5);
   }
+}
 
-  // Schema Validation
-  const isValid = generatedQuestions.every(
-    (q) => q.id && q.topic && q.question && Array.isArray(q.options) && q.correctAnswer !== undefined
-  );
+export function generateQuizFromNotes(payload, onStatus) {
+  return generateQuizWithProgress(payload, onStatus);
+}
 
-  if (!isValid) {
-    throw new Error("Returned quiz questions failed schema validation.");
-  }
-
-  return generatedQuestions;
+function buildClientTemplateFallback(notes, count) {
+  const snippet = (notes || "your study notes").trim().slice(0, 70);
+  return Array.from({ length: count }, (_, i) => {
+    const tpl = quizTemplates[i % quizTemplates.length];
+    return {
+      id: i + 1,
+      ephemeral: true,
+      persisted: false,
+      topic: tpl.topic,
+      question: tpl.questionTemplate.replace("{snippet}", `"${snippet}..."`),
+      options: [...tpl.options],
+      correctAnswer: tpl.correctAnswer ?? 0,
+    };
+  });
 }

@@ -94,7 +94,7 @@ function EditableNotes({
     }
   };
 
-  // Finalize and proceed to Quiz Generator
+  // Finalize and save the notes
   const handleFinalize = async () => {
     const notes = prepareNotes();
     if (!notes) return;
@@ -139,10 +139,9 @@ function EditableNotes({
         <div className="notes-content">
           {initialNotes.isDemo && (
             <div className="notes-demo">
-              <strong>Demo Output</strong>
+              <strong>Basic Summary</strong>
               <p>
-                These notes were prepared using
-                simulated summary generation.
+                AI summary was unavailable, so this draft uses sentences from your lesson.
                 Review their accuracy before finalizing.
               </p>
             </div>
@@ -262,7 +261,7 @@ function EditableNotes({
             >
               {isSaving
                 ? "Saving..."
-                : "Finalize & Generate Quiz →"}
+                : "Finalize Notes"}
             </button>
           </div>
         </div>

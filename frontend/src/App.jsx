@@ -1,13 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
 import EditProfile from "./components/account/EditProfile";
-import ForgotPassword from "./components/auth/ForgotPassword";
-import ResetPassword from "./components/auth/ResetPassword";
-
+import ForgotPassword from "./components/account/ForgotPassword";
+import ResetPassword from "./components/account/ResetPassword";
 
 import Dashboard from "./components/dashboard/Dashboard";
+import Header from "./components/layout/Header";
 import Sidebar from "./components/layout/Sidebar";
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
@@ -18,21 +18,62 @@ import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
+import { gradeQuiz } from "./utils/scoring";
+import { apiFetch } from "./utils/api";
 
 function App() {
   // Detect password reset links
+// ORIGINAL CODE
   const [page, setPage] = useState(() =>
-    window.location.pathname === "/reset-password"
+  window.location.pathname === "/reset-password"
       ? "reset-password"
-      : "login"
+  : "login"
   );
   const [currentUser, setCurrentUser] = useState(null);
+  const [theme, setTheme] = useState(() => window.localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+  useEffect(() => {
+    if (window.location.pathname === "/reset-password") return;
+    apiFetch("/api/auth/session").then(async (response) => {
+      if (response.ok) {
+        setCurrentUser(await response.json());
+        setPage("dashboard");
+      }
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setCurrentUser(null);
+      setPage("login");
+      setLesson(null); setResult(null); setFinalizedNotes(null);
+      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setUserAnswers({});
+      setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
+      setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
+      setIsTargetedRetake(false);
+    };
+    window.addEventListener("insaight:session-expired", expireSession);
+    return () => window.removeEventListener("insaight:session-expired", expireSession);
+  }, []);
+
+
+// TEMPORARY — DASHBOARD UI DEVELOPMENT
+  /*const [page, setPage] = useState("dashboard");
+
+  const [currentUser, setCurrentUser] = useState({
+    firstName: "Student",
+    username: "student"
+  });
+
   const [theme, setTheme] = useState(
     () => localStorage.getItem("insAIght-theme") || "light");
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("insAIght-theme", theme);
-  }, [theme]);
+  }, [theme]); */
 
    // Handle browser navigation for reset links
   useEffect(() => {
@@ -69,6 +110,13 @@ function App() {
   const [summaryOrigin, setSummaryOrigin] = useState("input");
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const [selectedMaterialId, setSelectedMaterialId] = useState(null);
+  const [openedNotes, setOpenedNotes] = useState({});
+  const [quizHistory, setQuizHistory] = useState([]);
+  const [lessonDraft, setLessonDraft] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
 
   const displayedResult = finalizedNotes || result;
   
@@ -81,13 +129,16 @@ function App() {
     if (
       !currentUser &&
       page !== "login" &&
-      page !== "register"
+      page !== "register" &&
+      page !== "forgot-password" &&
+      page !== "reset-password"
     ) {
       setPage("login");
     }
   }, [currentUser, page]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* local state still clears */ }
     // Clear logged-in user
     setCurrentUser(null);
   
@@ -105,6 +156,9 @@ function App() {
     setSummaryOrigin("input");
     setSelectedNoteId(null);
     setSelectedMaterialId(null);
+    setOpenedNotes({});
+    setQuizHistory([]);
+    setLessonDraft(null);
   
     // Clear quiz data
     setQuizQuestions([]);
@@ -116,20 +170,6 @@ function App() {
   };
 
   
-  // FRONTEND DEMO ONLY - No backend connection
-  const handleSaveProfile = async (updatedProfile) => {
-    setCurrentUser((previous) => ({
-      ...previous,
-      ...updatedProfile,
-    }));
-  };
-
-    // FRONTEND DEMO ONLY - No password is saved
-  const handleChangePassword = async () => {
-    // Demo only: pretend the request completed.
-  };
-
-
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
@@ -139,6 +179,7 @@ function App() {
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
+    setLessonDraft(null);
     setLesson(submittedLesson);
     setResult(null);
     setFinalizedNotes(null);
@@ -155,8 +196,8 @@ function App() {
   };
 
   // C2: Generate lesson summary
-  useEffect(() => {
-    if (!lesson || requestId === 0) {
+  useLayoutEffect(() => {
+    if (page !== "summary" || summaryOrigin !== "input" || !loading || !lesson || requestId === 0) {
       return;
     }
 
@@ -182,7 +223,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [lesson, requestId]);
+  }, [page, summaryOrigin, loading, lesson, requestId]);
 
   // C2: Retry summary generation
   const handleRetry = () => {
@@ -203,8 +244,14 @@ function App() {
   // Open editable notes
   const handleEditNotes = () => {
     if (result) {
+      setResult(displayedResult);
+      setFinalizedNotes(null);
       setPage("edit");
     }
+  };
+
+  const handleGenerateQuiz = () => {
+    if (finalizedNotes) setPage("quiz-gen");
   };
 
   // Return to lesson summary
@@ -216,7 +263,12 @@ function App() {
   const handleOpenNote = (note, material) => {
     const keyPoints = note.keyPoints || "";
 
-    setResult({
+    if (currentUser?.userId != null && material?.userId === currentUser.userId) {
+      const openedAt = Date.now();
+      setOpenedNotes((previous) => ({ ...previous, [note.noteId]: openedAt }));
+    }
+
+    const noteResult = {
       title: material?.title || "Untitled Lesson",
       summary: note.summary,
       keyPoints: keyPoints
@@ -224,9 +276,10 @@ function App() {
         .map((point) => point.trim())
         .filter(Boolean),
       isDemo: false,
-    });
+    };
 
-    setFinalizedNotes(null);
+    setResult(noteResult);
+    setFinalizedNotes(note.isFinalized || note.finalized ? noteResult : null);
     setError("");
     setLoading(false);
     setSummaryOrigin("notes");
@@ -250,17 +303,18 @@ function App() {
       const isExistingNote = selectedNoteId !== null;
 
       const noteData = {
-        materialId: selectedMaterialId,
         summary: notes.summary,
         keyPoints: notes.keyPoints.join("\n"),
-        isFinalized: true,
+        isFinalized: action !== "save",
       };
+
+      if (!isExistingNote) noteData.materialId = selectedMaterialId;
 
       const url = isExistingNote
         ? `/note/api/putNote?id=${selectedNoteId}`
         : "/note/api/postNewNote";
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isExistingNote ? "PUT" : "POST",
         headers: {
           "Content-Type": "application/json",
@@ -281,8 +335,9 @@ function App() {
         setFinalizedNotes(null);
         setPage("notes");
       } else {
+        setResult(notes);
         setFinalizedNotes(notes);
-        setPage("quiz-gen");
+        setPage("summary");
       }
 
       return true;
@@ -305,6 +360,10 @@ function App() {
 
   // K2 / J1 / J2 / J3: Quiz submitted
   const handleQuizSubmitted = (answers) => {
+    const attempt = gradeQuiz(quizQuestions, answers);
+    if (attempt.total > 0) {
+      setQuizHistory((previous) => [...previous, attempt]);
+    }
     setUserAnswers(answers);
     setPage("results");
   };
@@ -336,11 +395,13 @@ function App() {
     "forgot-password",
     "reset-password",
   ];
+  const isStudyPage = !authPages.includes(page);
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh" }}>
-      {!authPages.includes(page) (
+    <div className={isStudyPage ? "study-app" : undefined} style={{ minHeight: "100vh" }}>
+      {isStudyPage && (
         <Sidebar
+          header={<Header isDashboard={page === "dashboard"} />}
           page={page === "notes" ? "summary" : page}
           user={currentUser}
           onLogout={handleLogout}
@@ -367,26 +428,32 @@ function App() {
               setPage("input");
               return;
             }
-
+            
             setPage(destination);
           }}
         />
       )}
 
-      <main style={{ flex: 1, minWidth: 0 }}>
-
+      <div className={isStudyPage ? "study-content" : undefined}>
         {page === "dashboard" && (
           <Dashboard
             user={currentUser}
+            theme={theme}
+            openedNotes={openedNotes}
+            quizHistory={quizHistory}
+            onOpenNote={handleOpenNote}
             onStartStudying={() => setPage("input")}
+            onUseMaterial={(draft) => {
+              setLessonDraft(draft);
+              setPage("input");
+            }}
           />
         )}
 
         {page === "profile" && (
           <EditProfile
             user={currentUser}
-            onSaveProfile={handleSaveProfile}
-            onChangePassword={handleChangePassword}
+            onProfileLoaded={setCurrentUser}
           />
         )}
 
@@ -399,6 +466,7 @@ function App() {
         {/* C1: Lesson Input */}
         {page === "input" && (
           <LessonInput
+            initialDraft={lessonDraft}
             onSubmitLesson={handleLessonSubmit}
           />
         )}
@@ -436,6 +504,8 @@ function App() {
             }
             onRetry={handleRetry}
             onEdit={handleEditNotes}
+            onGenerateQuiz={handleGenerateQuiz}
+            isFinalizedSaved={Boolean(finalizedNotes)}
             backLabel={
               summaryOrigin === "notes"
                 ? "Back to My Notes"
@@ -455,14 +525,14 @@ function App() {
           />
         )}
 
-        {/* K1: Quiz Generator */}
+        {/* K1: Quiz Generator OLD CODE
         {page === "quiz-gen" && (
           <QuizGenerator
             finalizedNotes={displayedResult}
             onQuizGenerated={handleQuizGenerated}
             onBack={handleBackToSummary}
           />
-        )}
+        )} */}
 
         {/* K2: Quiz Answering */}
         {page === "quiz-answer" && (
@@ -470,6 +540,16 @@ function App() {
             key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
             questions={quizQuestions}
             onSubmitQuiz={handleQuizSubmitted}
+          />
+        )}
+
+        {/* K1 / K6: Quiz Generator NEW CODE */}
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            noteId={selectedNoteId}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
           />
         )}
 
@@ -483,7 +563,7 @@ function App() {
             isTargetedRetake={isTargetedRetake}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }
