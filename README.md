@@ -7,7 +7,7 @@
 **Course:** Software Project Development
 
 ## Project Overview
-insAIght is an AI-assisted mobile study application designed to help students prepare study materials, review lessons, and identify topics that need improvement. The application allows students to submit lesson content, generate summaries and notes, and create quizzes to assess their understanding.
+insAIght is an AI-assisted study website designed to help students prepare study materials, review lessons, and identify topics that need improvement. The application allows students to submit lesson content, generate summaries and notes, and create quizzes to assess their understanding.
 
 ## Problem Statement
 Traditional study materials often follow a one-size-fits-all approach, making it difficult for students to identify their weak areas. As a result, students may spend unnecessary time reviewing topics they already understand instead of focusing on lessons where they need improvement.
