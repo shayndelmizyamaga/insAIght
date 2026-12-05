@@ -21,6 +21,14 @@ export default function AnswerReview({ items = [] }) {
             const correctAnswer =
               item.options?.[item.correctAnswer] ?? "Unknown";
 
+            const topic = item.topic?.trim();
+            const reviewTopic = topic ? ` Review the topic: ${topic}.` : "";
+            const feedback = item.selectedAnswer == null
+              ? `You skipped this question. The correct answer is ${correctAnswer}.${reviewTopic}`
+              : item.isCorrect
+                ? `Well done! You selected the correct answer.${topic ? ` Keep practicing ${topic}.` : ""}`
+                : `Your selected answer is incorrect. The correct answer is ${correctAnswer}.${reviewTopic}`;
+
             return (
               <li key={item.id}>
                 <p>
@@ -32,8 +40,10 @@ export default function AnswerReview({ items = [] }) {
                 <p>Correct answer: {correctAnswer}</p>
 
                 <p>
-                  Status: {item.isCorrect ? "Correct" : "Incorrect"}
+                  Status: {item.selectedAnswer == null ? "Unanswered" : item.isCorrect ? "Correct" : "Incorrect"}
                 </p>
+
+                <p><strong>Feedback:</strong> {feedback}</p>
               </li>
             );
           })}
