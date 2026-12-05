@@ -72,12 +72,8 @@ function LessonSummary({
           <div className="summary-content">
             {result.isDemo && (
               <div className="summary-demo">
-                <strong>Demo Output</strong>
-                <p>
-                  This summary uses sentences extracted
-                  from your submitted lesson. AI
-                  integration is not yet connected.
-                </p>
+                <strong>Basic Summary</strong>
+                <p>AI summary unavailable. Showing a basic summary from your lesson.</p>
               </div>
             )}
 

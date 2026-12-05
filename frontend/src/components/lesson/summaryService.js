@@ -1,6 +1,7 @@
-//Note: This is an extractive demo, not actual AI summarization. 
-// It works best with English paragraphs containing complete sentences.
-//Later, Gemini can generate proper summaries and key points.
+import { apiFetch } from "../../utils/api";
+
+const SUMMARY_DEADLINE_MS = 30_000;
+const AI_UNAVAILABLE_STATUSES = [502, 503, 504];
 
 const STOP_WORDS = new Set([
     "about", "after", "also", "and", "are", "because",
@@ -83,28 +84,69 @@ const STOP_WORDS = new Set([
     };
   }
   
-  // Later, replace the implementation of this function
-  // with a request to your Spring Boot AI endpoint.
-  export async function getLessonSummary(lesson, signal) {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, 1200);
-  
-      if (signal?.aborted) {
-        clearTimeout(timer);
-        reject(new DOMException("Cancelled", "AbortError"));
-        return;
-      }
-  
-      signal?.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer);
-          reject(new DOMException("Cancelled", "AbortError"));
-        },
-        { once: true }
-      );
-    });
-  
-    return generateDemoSummary(lesson);
+async function requestLessonDraft(lesson, signal) {
+  const response = await apiFetch("/note/api/generateDraft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ materialId: lesson.materialId }),
+    signal,
+  });
+
+  if (AI_UNAVAILABLE_STATUSES.includes(response.status)) return null;
+  if (response.status === 401) throw new Error("Your session has expired. Please log in again.");
+  if (response.status === 403) throw new Error("You do not have permission to summarize this lesson.");
+  if (response.status === 404) throw new Error("This lesson is unavailable. Open one of your own saved lessons.");
+  if (response.status === 400) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message || "Check your lesson text before generating a summary.");
   }
-  
+  if (!response.ok) throw new Error("Unable to generate a summary. Please try again.");
+
+  const draft = await response.json();
+  if (
+    typeof draft?.summary !== "string" || !draft.summary.trim()
+    || !Array.isArray(draft.keyPoints) || draft.keyPoints.length === 0
+    || draft.keyPoints.some((point) => typeof point !== "string" || !point.trim())
+  ) {
+    return null;
+  }
+
+  return {
+    title: draft.title || lesson.title || "Untitled Lesson",
+    summary: draft.summary,
+    keyPoints: draft.keyPoints,
+    isDemo: false,
+  };
+}
+
+export async function getLessonSummary(lesson, signal) {
+  signal?.throwIfAborted();
+  if (!Number.isInteger(lesson?.materialId) || lesson.materialId <= 0) {
+    throw new Error("Save the lesson before generating a summary.");
+  }
+
+  const deadline = new AbortController();
+  const requestSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  const timer = setTimeout(() => deadline.abort(), SUMMARY_DEADLINE_MS);
+  // Also stop waiting if the API helper is still preparing the CSRF request.
+  let rejectOnAbort;
+  const cancellation = new Promise((_, reject) => {
+    rejectOnAbort = () => reject(requestSignal.reason);
+    requestSignal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+
+  try {
+    const draft = await Promise.race([requestLessonDraft(lesson, requestSignal), cancellation]);
+    requestSignal.throwIfAborted();
+    return draft ?? generateDemoSummary(lesson);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (deadline.signal.aborted || error instanceof TypeError || error instanceof SyntaxError) {
+      return generateDemoSummary(lesson);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    requestSignal.removeEventListener("abort", rejectOnAbort);
+  }
+}

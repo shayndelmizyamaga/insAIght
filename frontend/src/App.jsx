@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
@@ -196,8 +196,8 @@ function App() {
   };
 
   // C2: Generate lesson summary
-  useEffect(() => {
-    if (!lesson || requestId === 0) {
+  useLayoutEffect(() => {
+    if (page !== "summary" || summaryOrigin !== "input" || !loading || !lesson || requestId === 0) {
       return;
     }
 
@@ -223,7 +223,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [lesson, requestId]);
+  }, [page, summaryOrigin, loading, lesson, requestId]);
 
   // C2: Retry summary generation
   const handleRetry = () => {
