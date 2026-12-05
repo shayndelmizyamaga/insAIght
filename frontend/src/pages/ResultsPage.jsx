@@ -1,13 +1,14 @@
-
 import ScoreSummary from '../components/results/ScoreSummary';
 import WeakTopics from '../components/results/WeakTopics';
 import AnswerReview from '../components/results/AnswerReview';
 import { identifyWeakTopics } from '../utils/weakTopics';
-import { gradeQuiz } from '../utils/scoring';
+import {
+  gradeQuiz,
+  formatAttemptResult,
+} from '../utils/scoring';
 import './ResultsPage.css';
 
-// Temporary  preview data.
-// lit the  same asnwer format as quiz.
+// Temporary preview data.
 const sampleQuestions = [
   {
     id: 1,
@@ -32,33 +33,36 @@ const sampleQuestions = [
   },
 ];
 
-// Selected answers are stored as option indices.
 const sampleAnswers = {
-  1: 1, // Correct: let
-  2: 2, // Incorrect: return
-  3: 2, // Incorrect: var
+  1: 1,
+  2: 2,
+  3: 2,
 };
 
 export default function ResultsPage({
   questions = sampleQuestions,
   answers = sampleAnswers,
+  attemptResult = null,
   onRetakeWeak,
   onNewLesson,
   isTargetedRetake = false,
 }) {
-  // J1: Calculate quiz results.
+  // J5: Use persisted backend results when available.
+  // Temporary quizzes retain local grading.
   const {
     results: review,
     total,
     correctCount: correct,
     percentage,
-  } = gradeQuiz(questions, answers);
+  } = attemptResult
+    ? formatAttemptResult(questions, attemptResult)
+    : gradeQuiz(questions, answers);
 
   // J3: Identify topics with incorrect answers.
   const weakTopics = identifyWeakTopics(review);
 
-  // Only show preview label when using mock data.
   const isPreview =
+    !attemptResult &&
     questions === sampleQuestions &&
     answers === sampleAnswers;
 
@@ -70,6 +74,7 @@ export default function ResultsPage({
             ? "Weak Topic Practice Results"
             : "Quiz Results"}
         </h1>
+
         <p>
           Review your score and see which topics need more practice.
         </p>

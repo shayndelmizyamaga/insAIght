@@ -350,7 +350,7 @@ const todaysInsight = dailyInsights[day % dailyInsights.length];
             <div><dt>Quizzes</dt><dd>{quizHistory.length}</dd></div>
             <div><dt>Avg. Score</dt><dd>{average === null ? "—" : `${average}%`}</dd></div>
           </dl>
-          <p>Your overall study activity{quizHistory.length > 0 && " · Quizzes this session"}</p>
+          <p>Your overall study activity{quizHistory.length > 0 && " · All completed attempts"}</p>
         </section>
 
         <section className="dashboard-focus">

@@ -18,8 +18,9 @@ import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
-import { gradeQuiz } from "./utils/scoring";
+import { formatQuizHistory } from "./utils/scoring";
 import { apiFetch } from "./utils/api";
+import { resolveQuizId, submitAttempt, getQuizHistory } from "./components/quiz/attemptService";
 
 function App() {
   // Detect password reset links
@@ -50,7 +51,7 @@ function App() {
       setCurrentUser(null);
       setPage("login");
       setLesson(null); setResult(null); setFinalizedNotes(null);
-      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setUserAnswers({});
+      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({});
       setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
       setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
       setIsTargetedRetake(false);
@@ -112,6 +113,29 @@ function App() {
   const [selectedMaterialId, setSelectedMaterialId] = useState(null);
   const [openedNotes, setOpenedNotes] = useState({});
   const [quizHistory, setQuizHistory] = useState([]);
+  const historyUserId = currentUser?.userId;
+
+  useEffect(() => {
+    let cancelled = false;
+    setQuizHistory([]);
+    if (historyUserId == null) return;
+
+    async function loadQuizHistory() {
+      try {
+        const attempts = await getQuizHistory(historyUserId);
+        if (!cancelled) {
+          setQuizHistory(formatQuizHistory(attempts));
+          console.log("J5 - Quiz history loaded:", attempts);
+        }
+      } catch (err) {
+        if (!cancelled) console.error("J5 - History retrieval failed:", err);
+      }
+    }
+
+    loadQuizHistory();
+    return () => { cancelled = true; };
+  }, [historyUserId]);
+
   const [lessonDraft, setLessonDraft] = useState(null);
 
   useEffect(() => {
@@ -162,6 +186,8 @@ function App() {
   
     // Clear quiz data
     setQuizQuestions([]);
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
     setUserAnswers({});
     setIsTargetedRetake(false);
   
@@ -173,6 +199,10 @@ function App() {
   // Quiz state
   const [quizQuestions, setQuizQuestions] = useState([]);
   const [userAnswers, setUserAnswers] = useState({});
+  const [activeQuizId, setActiveQuizId] = useState(null);
+  const [parentAttemptId, setParentAttemptId] = useState(null);
+  const [isSubmittingAttempt, setIsSubmittingAttempt] = useState(false);
+  const [attemptResult, setAttemptResult] = useState(null);
 
   // J4: Track targeted weak-topic retakes
   const [isTargetedRetake, setIsTargetedRetake] = useState(false);
@@ -185,6 +215,8 @@ function App() {
     setFinalizedNotes(null);
     setSummaryOrigin("input");
     setQuizQuestions([]);
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
     setUserAnswers({});
     setIsTargetedRetake(false);
     setError("");
@@ -349,9 +381,23 @@ function App() {
   };
 
 
+  // K1 / J5: Quiz generated
+  const handleQuizGenerated = async (questions) => {
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
 
-  // K1: Quiz generated
-  const handleQuizGenerated = (questions) => {
+    try {
+      const quizId = await resolveQuizId(
+        selectedNoteId,
+        questions
+      );
+
+      setActiveQuizId(quizId);
+      console.log("J5 - Resolved quiz ID:", quizId);
+    } catch (err) {
+      console.warn("J5 - Quiz ID resolution failed:", err.message);
+    }
+
     setQuizQuestions(questions);
     setUserAnswers({});
     setIsTargetedRetake(false);
@@ -359,13 +405,41 @@ function App() {
   };
 
   // K2 / J1 / J2 / J3: Quiz submitted
-  const handleQuizSubmitted = (answers) => {
-    const attempt = gradeQuiz(quizQuestions, answers);
-    if (attempt.total > 0) {
-      setQuizHistory((previous) => [...previous, attempt]);
+  const handleQuizSubmitted = async (answers) => {
+    console.log("J5 - Submission triggered:", { activeQuizId, answers, isSubmittingAttempt });
+    if (isSubmittingAttempt) return;
+    setIsSubmittingAttempt(true);
+    setAttemptResult(null);
+
+    try {
+      if (activeQuizId !== null) {
+        const savedAttempt = await submitAttempt(activeQuizId, quizQuestions, answers, parentAttemptId);
+        setAttemptResult(savedAttempt);
+        console.log("J5 - Attempt saved:", savedAttempt);
+
+        try {
+          const attempts = await getQuizHistory(currentUser.userId);
+          setQuizHistory(formatQuizHistory(attempts));
+        } catch (err) {
+          console.error("J5 - History refresh failed:", err);
+          // Preserve the newly saved attempt even if history retrieval fails.
+          setQuizHistory((previous) => [
+            ...previous.filter((item) => item.attemptId !== savedAttempt.attemptId),
+            ...formatQuizHistory([savedAttempt]),
+          ]);
+        }
+      } else {
+        console.warn("J5 - Quiz ID unavailable. Attempt will not be persisted.");
+      }
+
+      setUserAnswers(answers);
+      setPage("results");
+    } catch (err) {
+      console.error("J5 - Attempt submission failed:", err);
+      alert("Failed to save quiz attempt. Please try again.");
+    } finally {
+      setIsSubmittingAttempt(false);
     }
-    setUserAnswers(answers);
-    setPage("results");
   };
 
   // J4: Retake questions belonging to weak topics
@@ -382,6 +456,12 @@ function App() {
       return;
     }
 
+    if (activeQuizId !== null && !attemptResult?.attemptId) {
+      alert("The previous saved attempt is unavailable. Please start a new quiz.");
+      return;
+    }
+
+    setParentAttemptId(attemptResult?.attemptId ?? null);
     setQuizQuestions(targetedQuestions);
     setUserAnswers({});
     setIsTargetedRetake(true);
@@ -537,7 +617,7 @@ function App() {
         {/* K2: Quiz Answering */}
         {page === "quiz-answer" && (
           <QuizAnswering
-            key={isTargetedRetake ? "targeted-retake" : "normal-quiz"}
+            key={isTargetedRetake ? `targeted-retake-${parentAttemptId ?? "local"}` : "normal-quiz"}
             questions={quizQuestions}
             onSubmitQuiz={handleQuizSubmitted}
           />
@@ -558,6 +638,7 @@ function App() {
           <ResultsPage
             questions={quizQuestions}
             answers={userAnswers}
+            attemptResult={attemptResult}
             onRetakeWeak={handleRetakeQuiz}
             onNewLesson={handleBackToInput}
             isTargetedRetake={isTargetedRetake}
