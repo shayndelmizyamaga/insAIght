@@ -1,17 +1,25 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 @Service
@@ -19,272 +27,259 @@ public class AiQuizGeneratorService {
 
     private static final Logger logger = LoggerFactory.getLogger(AiQuizGeneratorService.class);
 
+    // Hard timeout limits per model attempt (in milliseconds)
+    private static final int CONNECT_TIMEOUT_MS = 3_000; // 3 seconds to connect
+    private static final int READ_TIMEOUT_MS = 10_000;   // 10 seconds max wait for AI response
+
+    private static final String GEMINI_API_URL_TEMPLATE =
+            "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s";
+
+    private final RestClient restClient;
+    private final ObjectMapper objectMapper;
+
     @Value("${gemini.api.key:}")
     private String apiKey;
 
-    @Value("${gemini.api.base-url:https://generativelanguage.googleapis.com/v1beta/models}")
-    private String baseUrl;
+    @Value("${gemini.api.models:gemini-3.5-flash-lite}")
+    private String configuredModels;
 
-    @Value("${gemini.api.models:gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-4-hydrogen}")
-    private String modelsConfig;
-
-    private final RestClient restClient = RestClient.create();
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
+    // Public record matching QuizService and QuizGenerationAuthorizationTest
     public record GeneratedQuestion(
-        String topic,
-        String question,
-        List<String> options,
-        Integer correctAnswer
+            String topic,
+            String question,
+            List<String> options,
+            Integer correctAnswer
     ) {}
 
-    private record GeminiRequest(List<Content> contents, GenerationConfig generationConfig) {}
-    private record Content(List<Part> parts) {}
-    private record Part(String text) {}
-    private record GenerationConfig(String responseMimeType) {}
-    private record GeminiResponse(List<Candidate> candidates) {}
-    private record Candidate(Content content) {}
+    public AiQuizGeneratorService() {
+        this.objectMapper = new ObjectMapper();
+        this.restClient = createTimedRestClient();
+    }
 
+    /**
+     * Builds a RestClient with strict 3s connect and 10s read timeouts so stalled models
+     * abort promptly and fail over to the next model.
+     */
+    private static RestClient createTimedRestClient() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        factory.setReadTimeout(READ_TIMEOUT_MS);
+        return RestClient.builder()
+                .requestFactory(factory)
+                .build();
+    }
+
+    /**
+     * Tries each configured Gemini model once with a 10-second timeout.
+     * Emits real-time status updates via statusCallback.
+     * Throws a RuntimeException if all models fail or a critical API failure occurs,
+     * allowing QuizService to catch it and fall back to quizTemplates.json.
+     */
     public List<GeneratedQuestion> generateQuestionsFromNotes(
-        String sourceNotes,
-        int numQuestions,
-        java.util.function.Consumer<String> statusCallback) {
+            String sourceNotes,
+            int numQuestions,
+            Consumer<String> statusCallback
+    ) {
+        Consumer<String> statusSink = (statusCallback != null) ? statusCallback : msg -> {};
 
-        if (apiKey == null || apiKey.isBlank() || apiKey.equals("YOUR_GEMINI_API_KEY_HERE") || apiKey.equals("redacted")) {
-            logger.warn("Gemini quiz generation skipped because no valid API key is configured.");
-            statusCallback.accept("AI API key not configured... failed!");
-            throw new IllegalStateException("AI service is not configured.");
-        }
-        if (sourceNotes == null || sourceNotes.isBlank()) {
-            throw new IllegalArgumentException("Please finalize some study notes before generating a quiz.");
+        // 1. Critical failure guard: missing API key
+        if (apiKey == null || apiKey.isBlank()) {
+            throw new IllegalStateException("Gemini API key is not configured.");
         }
 
-        int count = Math.max(1, Math.min(10, numQuestions));
-        String prompt = buildPrompt(sourceNotes, count);
-
-        GeminiRequest requestBody = new GeminiRequest(
-            List.of(new Content(List.of(new Part(prompt)))),
-            new GenerationConfig("application/json")
-        );
-
-        List<String> models = Arrays.stream(modelsConfig.split(","))
-            .map(String::trim)
-            .filter(s -> !s.isBlank())
-            .toList();
+        List<String> models = parseConfiguredModels();
         if (models.isEmpty()) {
-            logger.warn("Gemini quiz generation skipped because no models are configured.");
-            throw new IllegalStateException("No Gemini models are configured.");
+            throw new IllegalStateException("No Gemini models configured in gemini.api.models.");
         }
 
         Exception lastException = null;
 
+        // 2. Iterate through models once each (no retry sleep)
         for (int i = 0; i < models.size(); i++) {
-            String model = models.get(i);
-            String endpointUrl = baseUrl + "/" + model + ":generateContent";
-            int attemptsForModel = 2;
+            String currentModel = models.get(i);
+            String nextModel = (i + 1 < models.size()) ? models.get(i + 1) : null;
 
-            statusCallback.accept(i == 0
-                ? "Generating quiz with " + model + "..."
-                : "Using another model (" + model + ")...");
+            if (i == 0) {
+                statusSink.accept("Generating with " + currentModel + "...");
+            }
 
-            for (int attempt = 1; attempt <= attemptsForModel; attempt++) {
-                try {
-                    logger.info(
-                        "Sending quiz-generation request to Gemini model '{}' (attempt {}/{}, {} questions).",
-                        model,
-                        attempt,
-                        attemptsForModel,
-                        count
-                    );
-                    GeminiResponse response = restClient.post()
-                        .uri(endpointUrl)
-                        .header("x-goog-api-key", apiKey)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(requestBody)
-                        .retrieve()
-                        .body(GeminiResponse.class);
+            try {
+                List<GeneratedQuestion> questions = callGeminiSingleAttempt(
+                        currentModel,
+                        sourceNotes,
+                        numQuestions
+                );
 
-                    String rawJson = extractTextFromResponse(response);
-                    List<GeneratedQuestion> validated = parseAndValidateQuestions(rawJson, count);
+                if (questions != null && !questions.isEmpty()) {
+                    return questions;
+                }
 
-                    logger.info(
-                        "Gemini model '{}' returned {} valid quiz questions.",
-                        model,
-                        validated.size()
-                    );
-                    statusCallback.accept("Quiz generated with " + model + "!");
-                    return validated;
+                lastException = new IllegalStateException("Model " + currentModel + " returned empty questions.");
+                if (nextModel != null) {
+                    statusSink.accept("Empty response from " + currentModel + ". Trying " + nextModel + "...");
+                }
 
-                } catch (Exception e) {
-                    lastException = e;
-                    logger.warn(
-                        "Gemini request failed for model '{}' (attempt {}/{}): {}.",
-                        model,
-                        attempt,
-                        attemptsForModel,
-                        failureDescription(e)
-                    );
-                    if (isAuthenticationFailure(e)) {
-                        statusCallback.accept("Authentication failed!");
-                        throw new RuntimeException("AI authentication failed.", e);
-                    }
+            } catch (ResourceAccessException ex) {
+                // Covers 10-second read timeout AND network unreachable / DNS failures
+                lastException = ex;
+                boolean isTimeout = isReadTimeout(ex);
+                logger.warn("Model {} failed ({}): {}",
+                        currentModel, isTimeout ? "10s timeout" : "connection error", ex.getMessage());
 
-                    if (shouldTryNextModel(e)) {
-                        statusCallback.accept("Model " + model + " failed!");
-                        break;
-                    }
-
-                    if (attempt < attemptsForModel) {
-                        statusCallback.accept("Retrying " + model + "...");
-                        try {
-                            Thread.sleep(1000L);
-                        } catch (InterruptedException ie) {
-                            Thread.currentThread().interrupt();
-                            throw new RuntimeException("Quiz generation was interrupted.", ie);
-                        }
+                if (nextModel != null) {
+                    if (isTimeout) {
+                        statusSink.accept("Took too long! Trying " + nextModel + "...");
                     } else {
-                        statusCallback.accept("Model " + model + " failed!");
+                        statusSink.accept("Cannot reach " + currentModel + ". Trying " + nextModel + "...");
                     }
                 }
-            }
-        }
 
-        logger.error("All configured Gemini models failed; quiz generation will use the local template fallback.");
-        throw new RuntimeException("All configured Gemini AI models are currently unavailable.", lastException);
-    }
+            } catch (RestClientResponseException ex) {
+                // Covers HTTP 400, 403, 404, 429, 500, 503
+                lastException = ex;
+                logger.warn("Model {} returned HTTP {}: {}",
+                        currentModel, ex.getStatusCode().value(), ex.getResponseBodyAsString());
 
-    private String failureDescription(Exception exception) {
-        if (exception instanceof RestClientResponseException responseException) {
-            return "HTTP " + responseException.getStatusCode().value();
-        }
-        return exception.getClass().getSimpleName();
-    }
+                if (nextModel != null) {
+                    statusSink.accept("Model " + currentModel + " unavailable. Trying " + nextModel + "...");
+                }
 
-    private boolean isAuthenticationFailure(Exception exception) {
-        if (exception instanceof RestClientResponseException responseException) {
-            int status = responseException.getStatusCode().value();
-            String responseBody = responseException.getResponseBodyAsString();
-            return status == 401
-                || status == 403
-                || responseBody.contains("API_KEY_INVALID")
-                || responseBody.contains("PERMISSION_DENIED");
-        }
-        String message = exception.getMessage();
-        return message != null && message.contains("API_KEY_INVALID");
-    }
+            } catch (Exception ex) {
+                // Covers malformed JSON or unexpected runtime failures
+                lastException = ex;
+                logger.error("Unexpected error on model {}: {}", currentModel, ex.getMessage(), ex);
 
-    private boolean shouldTryNextModel(Exception exception) {
-        if (exception instanceof RestClientResponseException responseException) {
-            int status = responseException.getStatusCode().value();
-            return status == 400 || status == 404 || status == 429 || status >= 500;
-        }
-        String message = exception.getMessage();
-        return message != null
-            && (message.contains("NOT_FOUND") || message.contains("RESOURCE_EXHAUSTED"));
-    }
-
-    private String buildPrompt(String notes, int count) {
-        return """
-            You are an educational quiz generator for a student study app.
-            Based ONLY on the finalized study notes below, generate exactly %d multiple-choice quiz questions.
-
-            Rules:
-            1. Every question must test a concept found in the study notes.
-            2. Assign each question a short, meaningful "topic" label (2 to 4 words) representing the specific concept tested.
-            3. Provide exactly 4 distinct answer choices in "options".
-            4. Set "correctAnswer" to the zero-based integer index (0, 1, 2, or 3) of the single correct option.
-            5. Vary the position of the correct answer across questions (do not always make index 0 correct).
-            6. Return ONLY a valid JSON array matching this exact schema, with no extra text:
-            [
-              {
-                "topic": "Short Topic Name",
-                "question": "Clear question based on the notes?",
-                "options": ["Choice A", "Choice B", "Choice C", "Choice D"],
-                "correctAnswer": 2
-              }
-            ]
-
-            Finalized Study Notes:
-            %s
-            """.formatted(count, notes);
-    }
-
-    private String extractTextFromResponse(GeminiResponse response) {
-        if (response == null || response.candidates() == null || response.candidates().isEmpty()) {
-            throw new RuntimeException("AI returned an empty response.");
-        }
-
-        Candidate firstCandidate = response.candidates().get(0);
-        if (firstCandidate.content() == null
-                || firstCandidate.content().parts() == null
-                || firstCandidate.content().parts().isEmpty()) {
-            throw new RuntimeException("AI response contained no text parts.");
-        }
-
-        String text = firstCandidate.content().parts().get(0).text();
-        if (text == null || text.isBlank()) {
-            throw new RuntimeException("AI returned blank quiz content.");
-        }
-
-        return text.replaceAll("(?s)^```json\\s*", "")
-                   .replaceAll("(?s)^```\\s*", "")
-                   .replaceAll("(?s)\\s*```$", "")
-                   .trim();
-    }
-
-    private List<GeneratedQuestion> parseAndValidateQuestions(String rawJson, int expectedCount) {
-        GeneratedQuestion[] parsedArray;
-        try {
-            parsedArray = objectMapper.readValue(rawJson, GeneratedQuestion[].class);
-        } catch (Exception e) {
-            throw new RuntimeException("AI returned malformed JSON that could not be parsed.", e);
-        }
-
-        if (parsedArray == null || parsedArray.length == 0) {
-            throw new RuntimeException("AI generated zero questions.");
-        }
-
-        List<GeneratedQuestion> validatedList = new ArrayList<>();
-
-        for (GeneratedQuestion item : parsedArray) {
-            if (validatedList.size() >= expectedCount) {
-                break;
-            }
-            if (item.question() == null || item.question().isBlank()) {
-                throw new RuntimeException("Validation failed: AI generated a blank question.");
-            }
-
-            String cleanTopic = (item.topic() != null && !item.topic().isBlank())
-                ? item.topic().trim()
-                : "General Concept";
-
-            if (item.options() == null || item.options().size() < 2) {
-                throw new RuntimeException("Validation failed: Question has fewer than 2 options.");
-            }
-            for (String option : item.options()) {
-                if (option == null || option.isBlank()) {
-                    throw new RuntimeException("Validation failed: Question contains a blank option.");
+                if (nextModel != null) {
+                    statusSink.accept("Model " + currentModel + " failed. Trying " + nextModel + "...");
                 }
             }
+        }
 
-            if (item.correctAnswer() == null
-                    || item.correctAnswer() < 0
-                    || item.correctAnswer() >= item.options().size()) {
-                throw new RuntimeException("Validation failed: correctAnswer index is out of bounds.");
+        // 3. All models exhausted -> throw so QuizService triggers generateFromLocalTemplates(...)
+        throw new RuntimeException("All Gemini models exhausted.", lastException);
+    }
+
+    private List<GeneratedQuestion> callGeminiSingleAttempt(
+            String model,
+            String sourceNotes,
+            int numQuestions
+    ) throws Exception {
+        String url = String.format(GEMINI_API_URL_TEMPLATE, model.trim(), apiKey.trim());
+        String prompt = buildPrompt(sourceNotes, numQuestions);
+
+        Map<String, Object> requestBody = Map.of(
+                "contents", List.of(
+                        Map.of("parts", List.of(Map.of("text", prompt)))
+                ),
+                "generationConfig", Map.of(
+                        "temperature", 0.4,
+                        "responseMimeType", "application/json"
+                )
+        );
+
+        String rawResponse = restClient.post()
+                .uri(url)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(requestBody)
+                .retrieve()
+                .body(String.class);
+
+        if (rawResponse == null || rawResponse.isBlank()) {
+            throw new IllegalStateException("Blank response from Gemini.");
+        }
+
+        return parseGeminiQuestions(rawResponse, numQuestions);
+    }
+
+    private List<GeneratedQuestion> parseGeminiQuestions(String rawResponse, int expectedCount) throws Exception {
+        JsonNode root = objectMapper.readTree(rawResponse);
+        JsonNode textNode = root.path("candidates")
+                .path(0)
+                .path("content")
+                .path("parts")
+                .path(0)
+                .path("text");
+
+        if (textNode.isMissingNode() || textNode.asText().isBlank()) {
+            throw new IllegalStateException("Missing candidates text in Gemini response.");
+        }
+
+        String jsonText = stripMarkdownCodeFences(textNode.asText());
+        List<GeneratedQuestion> parsed = objectMapper.readValue(
+                jsonText,
+                new TypeReference<List<GeneratedQuestion>>() {}
+        );
+
+        if (parsed == null || parsed.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // Validate and sanitize each question so bad indices never break grading
+        List<GeneratedQuestion> sanitized = new ArrayList<>();
+        for (GeneratedQuestion q : parsed) {
+            if (q.question() == null || q.question().isBlank()
+                    || q.options() == null || q.options().size() < 2) {
+                continue;
             }
-
-            validatedList.add(new GeneratedQuestion(
-                cleanTopic,
-                item.question().trim(),
-                item.options(),
-                item.correctAnswer()
-            ));
+            int idx = (q.correctAnswer() != null && q.correctAnswer() >= 0 && q.correctAnswer() < q.options().size())
+                    ? q.correctAnswer()
+                    : 0;
+            String topic = (q.topic() != null && !q.topic().isBlank()) ? q.topic().trim() : "General";
+            sanitized.add(new GeneratedQuestion(topic, q.question().trim(), q.options(), idx));
         }
 
-        if (validatedList.isEmpty()) {
-            throw new RuntimeException("Validation failed: No valid questions remained after checks.");
-        }
+        return sanitized.size() > expectedCount ? sanitized.subList(0, expectedCount) : sanitized;
+    }
 
-        return validatedList;
+    private String buildPrompt(String sourceNotes, int numQuestions) {
+        return """
+                Generate %d multiple-choice quiz questions strictly based on the following study notes.
+                Return ONLY a valid JSON array matching this exact schema:
+                [
+                  {
+                    "topic": "Short topic label from the notes",
+                    "question": "Clear question text",
+                    "options": ["Option A", "Option B", "Option C", "Option D"],
+                    "correctAnswer": 0
+                  }
+                ]
+                Rules:
+                - "correctAnswer" MUST be the 0-based integer index (0, 1, 2, or 3) of the correct option in "options".
+                - Do not include markdown fences or extra commentary.
+
+                Study Notes:
+                %s
+                """.formatted(numQuestions, sourceNotes);
+    }
+
+    private List<String> parseConfiguredModels() {
+        if (configuredModels == null || configuredModels.isBlank()) {
+            return Collections.emptyList();
+        }
+        return Arrays.stream(configuredModels.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    private boolean isReadTimeout(ResourceAccessException ex) {
+        Throwable cause = ex.getCause();
+        while (cause != null) {
+            if (cause instanceof SocketTimeoutException) {
+                return true;
+            }
+            cause = cause.getCause();
+        }
+        String msg = ex.getMessage();
+        return msg != null && msg.toLowerCase().contains("timed out");
+    }
+
+    private String stripMarkdownCodeFences(String raw) {
+        String cleaned = raw.trim();
+        if (cleaned.startsWith("```")) {
+            cleaned = cleaned.replaceFirst("^```[a-zA-Z]*\\s*", "");
+            cleaned = cleaned.replaceFirst("\\s*```$", "");
+        }
+        return cleaned.trim();
     }
 }
