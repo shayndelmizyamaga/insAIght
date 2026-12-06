@@ -666,6 +666,7 @@ function App() {
             onRetakeWeak={handleRetakeQuiz}
             onNewLesson={handleBackToInput}
             isTargetedRetake={isTargetedRetake}
+            lessonTitle={displayedResult?.title || 'Practice Quiz'}
           />
         )}
       </div>

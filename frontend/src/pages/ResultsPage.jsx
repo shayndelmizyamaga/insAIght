@@ -1,3 +1,5 @@
+
+import { useState } from 'react';
 import ScoreSummary from '../components/results/ScoreSummary';
 import WeakTopics from '../components/results/WeakTopics';
 import AnswerReview from '../components/results/AnswerReview';
@@ -6,6 +8,10 @@ import {
   gradeQuiz,
   formatAttemptResult,
 } from '../utils/scoring';
+import {
+  exportQuizPDF,
+  exportQuizTXT,
+} from '../utils/quizExport';
 import './ResultsPage.css';
 
 // Temporary preview data.
@@ -46,7 +52,10 @@ export default function ResultsPage({
   onRetakeWeak,
   onNewLesson,
   isTargetedRetake = false,
+  lessonTitle = '',
 }) {
+  const [exportError, setExportError] = useState('');
+
   // J5: Use persisted backend results when available.
   // Temporary quizzes retain local grading.
   const {
@@ -65,6 +74,33 @@ export default function ResultsPage({
     !attemptResult &&
     questions === sampleQuestions &&
     answers === sampleAnswers;
+
+  // J9: Quiz export.
+  const canExport = !isPreview && questions.length > 0;
+
+  const quizTitle = isTargetedRetake
+    ? `${lessonTitle || 'Practice Quiz'} - Weak Topic Practice`
+    : lessonTitle || 'Practice Quiz';
+
+  function handleExport(format) {
+    if (!canExport) return;
+
+    setExportError('');
+
+    try {
+      if (format === 'pdf') {
+        exportQuizPDF(review, quizTitle);
+      } else if (format === 'txt') {
+        exportQuizTXT(review, quizTitle);
+      }
+    } catch (error) {
+      console.error('J9 - Quiz export failed:', error);
+
+      setExportError(
+        'Unable to export the quiz. Please try again.'
+      );
+    }
+  }
 
   return (
     <main className="results-page">
@@ -95,6 +131,41 @@ export default function ResultsPage({
       <WeakTopics topics={weakTopics} />
 
       <AnswerReview items={review} />
+
+      {/* J9: Quiz export section */}
+      {!isPreview && (
+        <section className="results-section quiz-export-section">
+          <h2>Export Quiz</h2>
+
+          <p>
+            Download your quiz with an answer key for offline study.
+          </p>
+
+          <div className="quiz-export-actions">
+            <button
+              type="button"
+              onClick={() => handleExport('pdf')}
+              disabled={!canExport}
+            >
+              Export PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleExport('txt')}
+              disabled={!canExport}
+            >
+              Export TXT
+            </button>
+          </div>
+
+          {exportError && (
+            <p className="quiz-export-error" role="alert">
+              {exportError}
+            </p>
+          )}
+        </section>
+      )}
 
       <div className="results-actions">
         <button
