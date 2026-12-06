@@ -18,6 +18,7 @@ import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
 import ResultsPage from "./pages/ResultsPage";
 import { getLessonSummary } from "./components/lesson/summaryService";
+import { getWeakTopics } from "./components/quiz/weakTopicService";
 import { formatQuizHistory } from "./utils/scoring";
 import { apiFetch } from "./utils/api";
 import { resolveQuizId, submitAttempt, getQuizHistory } from "./components/quiz/attemptService";
@@ -51,7 +52,7 @@ function App() {
       setCurrentUser(null);
       setPage("login");
       setLesson(null); setResult(null); setFinalizedNotes(null);
-      setOpenedNotes({}); setQuizHistory([]); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({});
+      setOpenedNotes({}); setQuizHistory([]); setWeakTopicData(null); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({});
       setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
       setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
       setIsTargetedRetake(false);
@@ -114,6 +115,26 @@ function App() {
   const [openedNotes, setOpenedNotes] = useState({});
   const [quizHistory, setQuizHistory] = useState([]);
   const historyUserId = currentUser?.userId;
+  // J7: Refresh persistent weaknesses on login and after saved attempts.
+  const [weakTopicData, setWeakTopicData] = useState(null);
+  const [weakTopicRevision, setWeakTopicRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (historyUserId == null) return;
+    setWeakTopicData(null);
+    getWeakTopics(historyUserId)
+      .then((data) => {
+        if (!cancelled) setWeakTopicData({ ...data, userId: historyUserId });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("J7 - Weak topic retrieval failed:", err);
+          setWeakTopicData({ userId: historyUserId, error: true });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [historyUserId, weakTopicRevision]);
 
   useEffect(() => {
     let cancelled = false;
@@ -182,6 +203,7 @@ function App() {
     setSelectedMaterialId(null);
     setOpenedNotes({});
     setQuizHistory([]);
+    setWeakTopicData(null);
     setLessonDraft(null);
   
     // Clear quiz data
@@ -415,6 +437,7 @@ function App() {
       if (activeQuizId !== null) {
         const savedAttempt = await submitAttempt(activeQuizId, quizQuestions, answers, parentAttemptId);
         setAttemptResult(savedAttempt);
+        setWeakTopicRevision((previous) => previous + 1);
         console.log("J5 - Attempt saved:", savedAttempt);
 
         try {
@@ -521,6 +544,7 @@ function App() {
             theme={theme}
             openedNotes={openedNotes}
             quizHistory={quizHistory}
+            weakTopicData={weakTopicData?.userId === historyUserId ? weakTopicData : null}
             onOpenNote={handleOpenNote}
             onStartStudying={() => setPage("input")}
             onUseMaterial={(draft) => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { identifyWeakTopics } from "../../utils/weakTopics";
 import { apiFetch } from "../../utils/api";
 import { getLessonImportError, LESSON_IMPORT_ACCEPT, readLessonFile } from "../../utils/lessonImport";
 import { dailyInsights } from "./dailyInsights";
@@ -149,7 +148,7 @@ function LearningProgress({ history }) {
   );
 }
 
-function Dashboard({ user, theme, openedNotes, quizHistory, onStartStudying, onOpenNote, onUseMaterial }) {
+function Dashboard({ user, theme, openedNotes, quizHistory, weakTopicData, onStartStudying, onOpenNote, onUseMaterial }) {
   const userId = user?.userId;
   const [noteData, setNoteData] = useState(null);
   const dashboardRef = useRef(null);
@@ -262,12 +261,17 @@ function Dashboard({ user, theme, openedNotes, quizHistory, onStartStudying, onO
     : "Save a note to start filling your bookshelf.";
   const lastOpened = nextNote && openedNotes[nextNote.note.noteId];
 
-  const latestAttempt = quizHistory.at(-1);
-  const focusAreas = identifyWeakTopics(latestAttempt?.results).map((topic) => {
-    const questions = latestAttempt.results.filter((question) => question.topic === topic);
-    const correct = questions.filter((question) => question.isCorrect).length;
-    return { topic, percentage: Math.round(100 * correct / questions.length) };
-  }).sort((first, second) => first.percentage - second.percentage).slice(0, 3);
+  // J7: Rank persistent unresolved topics by historical accuracy.
+  const focusAreas = (weakTopicData?.weakTopics ?? [])
+    .map((item) => ({
+      noteId: item.noteId,
+      topic: item.topic,
+      percentage: item.accuracy,
+      lessonTitle: notes.find(({ note }) => note.noteId === item.noteId)?.material.title
+        || `Lesson ${item.noteId}`,
+    }))
+    .sort((first, second) => first.percentage - second.percentage)
+    .slice(0, 3);
   const average = quizHistory.length
     ? Math.round(quizHistory.reduce((sum, attempt) => sum + attempt.percentage, 0) / quizHistory.length)
     : null;
@@ -355,19 +359,48 @@ const todaysInsight = dailyInsights[day % dailyInsights.length];
 
         <section className="dashboard-focus">
           <h2>Your Focus Areas</h2>
-          <p>Topics that need a little more practice.</p>
+          <p>Topics that need more practice · Historical accuracy</p>
+          {weakTopicData && !weakTopicData.error && (
+            <>
+              {Number.isFinite(weakTopicData.totalIdentifiedTopics) &&
+               Number.isFinite(weakTopicData.totalResolvedTopics) &&
+               Number.isFinite(weakTopicData.resolutionRate) ? (
+                <div className="dashboard-resolution">
+                  <dl className="dashboard-resolution-stats">
+                    <div><dt>Identified</dt><dd>{weakTopicData.totalIdentifiedTopics}</dd></div>
+                    <div><dt>Resolved</dt><dd>{weakTopicData.totalResolvedTopics}</dd></div>
+                    <div><dt>Remaining</dt><dd>{weakTopicData.totalWeakTopics}</dd></div>
+                  </dl>
+                  {weakTopicData.totalIdentifiedTopics > 0 ? (
+                    <>
+                      <div className="dashboard-resolution-label">
+                        <span>Weak-topic resolution</span>
+                        <strong>{weakTopicData.resolutionRate}%</strong>
+                      </div>
+                      <progress value={weakTopicData.resolutionRate} max="100" aria-label="Weak-topic resolution rate" />
+                    </>
+                  ) : <p>No weak topics identified yet.</p>}
+                </div>
+              ) : <p>{weakTopicData.totalWeakTopics} unresolved topics across your lessons</p>}
+            </>
+          )}
           {focusAreas.length > 0 ? (
             <ul className="dashboard-focus-list">
-              {focusAreas.map(({ topic, percentage }) => (
-                <li key={topic}>
+              {focusAreas.map(({ noteId, topic, percentage, lessonTitle }) => (
+                <li key={`${noteId}-${topic}`}>
                   <div><span>{topic}</span><span>{percentage}%</span></div>
-                  <progress value={percentage} max="100" aria-label={`${topic} quiz score`} />
+                  <small>{lessonTitle}</small>
+                  <progress value={percentage} max="100" aria-label={`${topic} historical accuracy`} />
                 </li>
               ))}
             </ul>
-          ) : <p className="dashboard-empty">{latestAttempt
-            ? "No weak topics were identified in your latest quiz."
-            : "Take a quiz to find topics worth reviewing."}</p>}
+          ) : <p className="dashboard-empty">{!weakTopicData
+            ? "Loading your weak topics…"
+            : weakTopicData.error
+              ? "Unable to load weak topics."
+              : quizHistory.length
+                ? "No unresolved weak topics."
+                : "Take a quiz to find topics worth reviewing."}</p>}
         </section>
 
         <LearningProgress history={quizHistory} />
