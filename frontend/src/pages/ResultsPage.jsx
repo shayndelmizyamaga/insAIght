@@ -1,13 +1,20 @@
 
+import { useState } from 'react';
 import ScoreSummary from '../components/results/ScoreSummary';
 import WeakTopics from '../components/results/WeakTopics';
 import AnswerReview from '../components/results/AnswerReview';
 import { identifyWeakTopics } from '../utils/weakTopics';
-import { gradeQuiz } from '../utils/scoring';
+import {
+  gradeQuiz,
+  formatAttemptResult,
+} from '../utils/scoring';
+import {
+  exportQuizPDF,
+  exportQuizTXT,
+} from '../utils/quizExport';
 import './ResultsPage.css';
 
-// Temporary  preview data.
-// lit the  same asnwer format as quiz.
+// Temporary preview data.
 const sampleQuestions = [
   {
     id: 1,
@@ -32,35 +39,68 @@ const sampleQuestions = [
   },
 ];
 
-// Selected answers are stored as option indices.
 const sampleAnswers = {
-  1: 1, // Correct: let
-  2: 2, // Incorrect: return
-  3: 2, // Incorrect: var
+  1: 1,
+  2: 2,
+  3: 2,
 };
 
 export default function ResultsPage({
   questions = sampleQuestions,
   answers = sampleAnswers,
+  attemptResult = null,
   onRetakeWeak,
   onNewLesson,
   isTargetedRetake = false,
+  lessonTitle = '',
 }) {
-  // J1: Calculate quiz results.
+  const [exportError, setExportError] = useState('');
+
+  // J5: Use persisted backend results when available.
+  // Temporary quizzes retain local grading.
   const {
     results: review,
     total,
     correctCount: correct,
     percentage,
-  } = gradeQuiz(questions, answers);
+  } = attemptResult
+    ? formatAttemptResult(questions, attemptResult)
+    : gradeQuiz(questions, answers);
 
   // J3: Identify topics with incorrect answers.
   const weakTopics = identifyWeakTopics(review);
 
-  // Only show preview label when using mock data.
   const isPreview =
+    !attemptResult &&
     questions === sampleQuestions &&
     answers === sampleAnswers;
+
+  // J9: Quiz export.
+  const canExport = !isPreview && questions.length > 0;
+
+  const quizTitle = isTargetedRetake
+    ? `${lessonTitle || 'Practice Quiz'} - Weak Topic Practice`
+    : lessonTitle || 'Practice Quiz';
+
+  function handleExport(format) {
+    if (!canExport) return;
+
+    setExportError('');
+
+    try {
+      if (format === 'pdf') {
+        exportQuizPDF(review, quizTitle);
+      } else if (format === 'txt') {
+        exportQuizTXT(review, quizTitle);
+      }
+    } catch (error) {
+      console.error('J9 - Quiz export failed:', error);
+
+      setExportError(
+        'Unable to export the quiz. Please try again.'
+      );
+    }
+  }
 
   return (
     <main className="results-page">
@@ -70,6 +110,7 @@ export default function ResultsPage({
             ? "Weak Topic Practice Results"
             : "Quiz Results"}
         </h1>
+
         <p>
           Review your score and see which topics need more practice.
         </p>
@@ -90,6 +131,41 @@ export default function ResultsPage({
       <WeakTopics topics={weakTopics} />
 
       <AnswerReview items={review} />
+
+      {/* J9: Quiz export section */}
+      {!isPreview && (
+        <section className="results-section quiz-export-section">
+          <h2>Export Quiz</h2>
+
+          <p>
+            Download your quiz with an answer key for offline study.
+          </p>
+
+          <div className="quiz-export-actions">
+            <button
+              type="button"
+              onClick={() => handleExport('pdf')}
+              disabled={!canExport}
+            >
+              Export PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleExport('txt')}
+              disabled={!canExport}
+            >
+              Export TXT
+            </button>
+          </div>
+
+          {exportError && (
+            <p className="quiz-export-error" role="alert">
+              {exportError}
+            </p>
+          )}
+        </section>
+      )}
 
       <div className="results-actions">
         <button
