@@ -898,3 +898,30 @@
     transform: none;
   }
 }
+
+/* J7: Weak-topic improvement summary */
+.dashboard-resolution {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--dashboard-surface);
+}
+.dashboard-resolution-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+  text-align: center;
+}
+.dashboard-resolution-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+}
+.dashboard-resolution-stats dt { font-size: 11px; overflow-wrap: anywhere; }
+.dashboard-resolution-stats dd { margin: 0; font-size: 22px; font-weight: 700; color: var(--dashboard-olive); }
+.dashboard-resolution-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 6px; }
+.dashboard-resolution progress { appearance: none; display: block; width: 100%; height: 9px; border: 0; border-radius: 12px; background: var(--dashboard-focus); }
+.dashboard-resolution progress::-webkit-progress-bar { background: var(--dashboard-focus); border-radius: 12px; }
+.dashboard-resolution progress::-webkit-progress-value { background: var(--dashboard-sage); border-radius: 12px; }
+.dashboard-resolution progress::-moz-progress-bar { background: var(--dashboard-sage); border-radius: 12px; }

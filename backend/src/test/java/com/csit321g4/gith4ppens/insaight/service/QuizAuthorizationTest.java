@@ -1,24 +1,28 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import org.springframework.test.util.ReflectionTestUtils;
+
 import com.csit321g4.gith4ppens.insaight.controller.QuizController;
 import com.csit321g4.gith4ppens.insaight.dto.QuizCreateRequest;
 import com.csit321g4.gith4ppens.insaight.dto.QuizUpdateRequest;
-import com.csit321g4.gith4ppens.insaight.entity.NoteEntity;
 import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
 import com.csit321g4.gith4ppens.insaight.repository.QuizRepository;
 import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-import org.springframework.test.util.ReflectionTestUtils;
 
 class QuizAuthorizationTest {
     private QuizRepository quizzes;
