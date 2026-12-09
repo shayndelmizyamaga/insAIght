@@ -14,12 +14,18 @@ export async function generateQuizWithProgress(payload, onStatus = () => {}) {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok || !response.body) {
-      const error = new Error(`Server returned HTTP ${response.status}`);
-      if ([401, 403, 404].includes(response.status)) {
-        throw new QuizAuthorizationError(error.message);
+    if (!response.ok) {
+      let serverMessage = `Server returned HTTP ${response.status}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.message || errBody?.error) {
+          serverMessage = errBody.message || errBody.error;
+        }
+      } catch {
+        const rawText = await response.text().catch(() => '');
+        if (rawText) serverMessage = rawText;
       }
-      throw error;
+      throw new Error(serverMessage);
     }
 
     const reader = response.body.getReader();
