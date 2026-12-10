@@ -3,6 +3,7 @@ package com.csit321g4.gith4ppens.insaight.service;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.NoSuchElementException;
 import java.util.function.Consumer;
 
@@ -60,7 +61,7 @@ public class QuizService {
             String sourceNotes,
             int numQuestions,
             Consumer<String> statusCallback) {
-        return generateAndSaveQuiz(userId, noteId, title, sourceNotes, numQuestions, "multiple-choice", statusCallback);
+        return generateAndSaveQuiz(userId, noteId, title, sourceNotes, numQuestions, "multiple-choice", List.of(), statusCallback);
     }
 
     @Transactional
@@ -72,6 +73,19 @@ public class QuizService {
             int numQuestions,
             String questionType,
             Consumer<String> statusCallback) {
+        return generateAndSaveQuiz(userId, noteId, title, sourceNotes, numQuestions, questionType, List.of(), statusCallback);
+    }
+
+    @Transactional
+    public QuizEntity generateAndSaveQuiz(
+            Integer userId,
+            Integer noteId,
+            String title,
+            String sourceNotes,
+            int numQuestions,
+            String questionType,
+            List<String> weakTopics,
+            Consumer<String> statusCallback) {
 
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("Authenticated user is required to generate a quiz.");
@@ -79,13 +93,25 @@ public class QuizService {
 
         int count = Math.max(1, Math.min(20, numQuestions));
         String normalizedType = normalizeQuestionType(questionType);
+        List<String> sanitizedWeakTopics = (weakTopics == null)
+            ? List.of()
+            : weakTopics.stream()
+                .filter(t -> t != null && !t.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+
         List<GeneratedQuestion> questionsToPersist;
 
         // Tier 1: Gemini AI
         try {
-            questionsToPersist = aiQuizGeneratorService.generateQuestionsFromNotes(
-                sourceNotes, count, normalizedType, statusCallback
-            );
+            questionsToPersist = sanitizedWeakTopics.isEmpty()
+                ? aiQuizGeneratorService.generateQuestionsFromNotes(
+                    sourceNotes, count, normalizedType, statusCallback
+                )
+                : aiQuizGeneratorService.generateQuestionsFromNotes(
+                    sourceNotes, count, normalizedType, sanitizedWeakTopics, statusCallback
+                );
         } catch (Exception aiEx) {
             // Tier 2: Backend local template fallback (still saves to MySQL)
             logger.warn(
@@ -95,7 +121,7 @@ public class QuizService {
             if (statusCallback != null) {
                 statusCallback.accept("All AI models failed! Falling back to a quiz template...");
             }
-            questionsToPersist = generateFromLocalTemplates(sourceNotes, count, normalizedType);
+            questionsToPersist = generateFromLocalTemplates(sourceNotes, count, normalizedType, sanitizedWeakTopics);
         }
 
         List<PersistedQuestion> persistedQuestions = new ArrayList<>();
@@ -147,7 +173,7 @@ public class QuizService {
     }
 
     private List<GeneratedQuestion> generateFromLocalTemplates(
-            String sourceNotes, int count, String questionType) {
+            String sourceNotes, int count, String questionType, List<String> weakTopics) {
         String cleanNotes = (sourceNotes != null && !sourceNotes.isBlank())
             ? sourceNotes.trim()
             : "your submitted lesson notes";
@@ -162,6 +188,27 @@ public class QuizService {
         }
         if (validSegments.isEmpty()) {
             validSegments.add(cleanNotes.length() > 70 ? cleanNotes.substring(0, 70) + "..." : cleanNotes);
+        }
+
+        // Prioritize note segments mentioning any targeted weak topic
+        if (weakTopics != null && !weakTopics.isEmpty()) {
+            List<String> lowerTopics = weakTopics.stream()
+                .map(t -> t.toLowerCase(Locale.ROOT))
+                .toList();
+            List<String> matching = new ArrayList<>();
+            List<String> remaining = new ArrayList<>();
+            for (String seg : validSegments) {
+                String lowerSeg = seg.toLowerCase(Locale.ROOT);
+                if (lowerTopics.stream().anyMatch(lowerSeg::contains)) {
+                    matching.add(seg);
+                } else {
+                    remaining.add(seg);
+                }
+            }
+            if (!matching.isEmpty()) {
+                validSegments = new ArrayList<>(matching);
+                validSegments.addAll(remaining);
+            }
         }
 
         try (InputStream is = new ClassPathResource("quizTemplates.json").getInputStream()) {
@@ -182,7 +229,9 @@ public class QuizService {
                 int cycle = (i / activePool.size()) + 1;
                 String snippet = validSegments.get(i % validSegments.size());
 
-                String topic = cycle > 1 ? tpl.topic() + " " + cycle : tpl.topic();
+                String topic = (weakTopics != null && !weakTopics.isEmpty())
+                    ? weakTopics.get(i % weakTopics.size())
+                    : (cycle > 1 ? tpl.topic() + " " + cycle : tpl.topic());
                 String questionText = tpl.questionTemplate().replace("{snippet}", "\"" + snippet + "\"");
 
                 fallbackList.add(new GeneratedQuestion(

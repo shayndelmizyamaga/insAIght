@@ -4,7 +4,6 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.concurrent.CompletableFuture;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -21,13 +20,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
-import com.csit321g4.gith4ppens.insaight.service.QuizService;
-import com.csit321g4.gith4ppens.insaight.service.NoteService;
-import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
-import com.csit321g4.gith4ppens.insaight.entity.NoteEntity;
 import com.csit321g4.gith4ppens.insaight.dto.QuizCreateRequest;
 import com.csit321g4.gith4ppens.insaight.dto.QuizUpdateRequest;
+import com.csit321g4.gith4ppens.insaight.entity.NoteEntity;
+import com.csit321g4.gith4ppens.insaight.entity.QuizEntity;
+import com.csit321g4.gith4ppens.insaight.security.CurrentUserProvider;
+import com.csit321g4.gith4ppens.insaight.service.NoteService;
+import com.csit321g4.gith4ppens.insaight.service.QuizService;
 
 @RestController
 @RequestMapping("/quiz/api")
@@ -43,8 +42,19 @@ public class QuizController {
         String title,
         String notes,
         Integer numQuestions,
-        String questionType
-    ) {}
+        String questionType,
+        List<String> weakTopics
+    ) {
+        public GenerateQuizRequest(
+            Integer noteId,
+            String title,
+            String notes,
+            Integer numQuestions,
+            String questionType
+        ) {
+            this(noteId, title, notes, numQuestions, questionType, null);
+        }
+    }
 
     public QuizController(QuizService quizService, CurrentUserProvider currentUser, NoteService noteService) {
         this.quizService = quizService;
@@ -68,26 +78,46 @@ public class QuizController {
         String title = payload.title() != null ? payload.title() : "Generated Quiz";
         int numQuestions = payload.numQuestions() != null ? payload.numQuestions() : 5;
         String questionType = (payload.questionType() != null && !payload.questionType().isBlank())
-        ? payload.questionType().trim()
-        : "multiple-choice";
+            ? payload.questionType().trim()
+            : "multiple-choice";
+        List<String> weakTopics = payload.weakTopics() != null
+            ? payload.weakTopics().stream()
+                .filter(t -> t != null && !t.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList()
+            : List.of();
 
         CompletableFuture.runAsync(() -> {
             try {
-                QuizEntity savedQuiz = quizService.generateAndSaveQuiz(
-                    userId,
-                    noteId,
-                    title,
-                    sourceNotes,
-                    numQuestions,
-                    questionType,
-                    statusMessage -> {
-                        try {
-                            emitter.send(SseEmitter.event()
-                                .name("status")
-                                .data(statusMessage));
-                        } catch (Exception ignored) {}
-                    }
-                );
+                java.util.function.Consumer<String> emitterSink = statusMessage -> {
+                    try {
+                        emitter.send(SseEmitter.event()
+                            .name("status")
+                            .data(statusMessage));
+                    } catch (Exception ignored) {}
+                };
+
+                QuizEntity savedQuiz = weakTopics.isEmpty()
+                    ? quizService.generateAndSaveQuiz(
+                        userId,
+                        noteId,
+                        title,
+                        sourceNotes,
+                        numQuestions,
+                        questionType,
+                        emitterSink
+                    )
+                    : quizService.generateAndSaveQuiz(
+                        userId,
+                        noteId,
+                        title,
+                        sourceNotes,
+                        numQuestions,
+                        questionType,
+                        weakTopics,
+                        emitterSink
+                    );
 
                 emitter.send(SseEmitter.event()
                     .name("complete")
@@ -164,10 +194,6 @@ public class QuizController {
         return ex.getMessage();
     }
 
-    /**
-     * Catches AI generation or validation errors, logs the full stack trace to the
-     * server terminal, and returns msg in the frontend
-     */
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     @ResponseStatus(HttpStatus.FORBIDDEN)
     public String handleForbidden(RuntimeException ex) { return ex.getMessage(); }
@@ -175,7 +201,7 @@ public class QuizController {
     @ExceptionHandler({IllegalStateException.class, IllegalArgumentException.class, RuntimeException.class})
     @ResponseStatus(HttpStatus.BAD_GATEWAY)
     public String handleGenerationError(RuntimeException ex) {
-        ex.printStackTrace(); // Prints full details in your VS Code terminal
+        ex.printStackTrace();
         return ex.getMessage() != null
             ? ex.getMessage()
             : "Something went wrong while generating the quiz. Please try again.";

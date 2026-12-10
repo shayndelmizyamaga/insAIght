@@ -67,13 +67,22 @@ public class AiQuizGeneratorService {
             String sourceNotes,
             int numQuestions,
             Consumer<String> statusCallback) {
-        return generateQuestionsFromNotes(sourceNotes, numQuestions, "multiple-choice", statusCallback);
+        return generateQuestionsFromNotes(sourceNotes, numQuestions, "multiple-choice", List.of(), statusCallback);
     }
 
     public List<GeneratedQuestion> generateQuestionsFromNotes(
             String sourceNotes,
             int numQuestions,
             String questionType,
+            Consumer<String> statusCallback) {
+        return generateQuestionsFromNotes(sourceNotes, numQuestions, questionType, List.of(), statusCallback);
+    }
+
+    public List<GeneratedQuestion> generateQuestionsFromNotes(
+            String sourceNotes,
+            int numQuestions,
+            String questionType,
+            List<String> weakTopics,
             Consumer<String> statusCallback) {
         Consumer<String> statusSink = (statusCallback != null) ? statusCallback : msg -> {};
 
@@ -101,7 +110,8 @@ public class AiQuizGeneratorService {
                         currentModel,
                         sourceNotes,
                         numQuestions,
-                        questionType
+                        questionType,
+                        weakTopics
                 );
 
                 if (questions != null && !questions.isEmpty()) {
@@ -153,9 +163,10 @@ public class AiQuizGeneratorService {
             String model,
             String sourceNotes,
             int numQuestions,
-            String questionType) throws Exception {
+            String questionType,
+            List<String> weakTopics) throws Exception {
         String url = String.format(GEMINI_API_URL_TEMPLATE, model.trim(), apiKey.trim());
-        String prompt = buildPrompt(sourceNotes, numQuestions, questionType);
+        String prompt = buildPrompt(sourceNotes, numQuestions, questionType, weakTopics);
 
         Map<String, Object> requestBody = Map.of(
                 "contents", List.of(
@@ -181,7 +192,11 @@ public class AiQuizGeneratorService {
         return parseGeminiQuestions(rawResponse, numQuestions, questionType);
     }
 
-    private String buildPrompt(String sourceNotes, int numQuestions, String questionType) {
+    private String buildPrompt(
+            String sourceNotes,
+            int numQuestions,
+            String questionType,
+            List<String> weakTopics) {
         String typeInstructions = switch (questionType) {
             case "true-false" -> """
                     Generate %d True/False quiz questions strictly based on the following study notes.
@@ -233,7 +248,19 @@ public class AiQuizGeneratorService {
                     """.formatted(numQuestions);
         };
 
-        return typeInstructions + "\nStudy Notes:\n" + sourceNotes;
+        String targetedBlock = "";
+        if (weakTopics != null && !weakTopics.isEmpty()) {
+            String topicList = String.join(", ", weakTopics);
+            targetedBlock = """
+
+                    Targeted Practice Focus (Weak Topics):
+                    - Focus ALL generated questions exclusively on these weak topics from the study notes: [%s].
+                    - Write fresh, newly phrased questions that test understanding of these weak topics rather than repeating generic definitions.
+                    - Set each question's "topic" field to the exact matching weak topic name from [%s].
+                    """.formatted(topicList, topicList);
+        }
+
+        return typeInstructions + targetedBlock + "\nStudy Notes:\n" + sourceNotes;
     }
 
     private List<GeneratedQuestion> parseGeminiQuestions(
