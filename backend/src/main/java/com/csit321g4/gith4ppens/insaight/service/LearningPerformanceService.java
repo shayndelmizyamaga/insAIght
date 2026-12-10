@@ -1,7 +1,6 @@
 package com.csit321g4.gith4ppens.insaight.service;
 
 import java.util.List;
-import java.util.NoSuchElementException;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -9,31 +8,27 @@ import org.springframework.transaction.annotation.Transactional;
 import com.csit321g4.gith4ppens.insaight.dto.AttemptResultResponse;
 import com.csit321g4.gith4ppens.insaight.dto.LearningPerformanceResponse;
 import com.csit321g4.gith4ppens.insaight.dto.LearningPerformanceResponse.QuizPerformance;
-import com.csit321g4.gith4ppens.insaight.repository.UserRepository;
+import com.csit321g4.gith4ppens.insaight.dto.WeakTopicResponse;
 
 @Service
 public class LearningPerformanceService {
 
     private final AttemptService attemptService;
-    private final UserRepository users;
+    private final WeakTopicService weakTopicService;
 
     public LearningPerformanceService(
             AttemptService attemptService,
-            UserRepository users) {
+            WeakTopicService weakTopicService) {
         this.attemptService = attemptService;
-        this.users = users;
+        this.weakTopicService = weakTopicService;
     }
 
     @Transactional(readOnly = true)
     public LearningPerformanceResponse getPerformanceByUser(int userId) {
 
-        // Validate that the user exists
-        if (!users.existsById(userId)) {
-            throw new NoSuchElementException("User not found.");
-        }
-
         // Retrieve existing quiz results from J5
-        List<AttemptResultResponse> results = attemptService.getResultsByUser(userId);
+        List<AttemptResultResponse> results =
+                attemptService.getResultsByUser(userId);
 
         // Count completed quiz attempts
         int totalCompletedAttempts = results.size();
@@ -59,11 +54,16 @@ public class LearningPerformanceService {
                         result.completedAt()))
                 .toList();
 
+        // Retrieve existing weak topics from J7
+        WeakTopicResponse weakTopicData =
+                weakTopicService.getWeakTopics(userId);
+
         // Return learning performance data
         return new LearningPerformanceResponse(
                 userId,
                 totalCompletedAttempts,
                 averageScore,
-                historicalPerformance);
+                historicalPerformance,
+                weakTopicData.weakTopics());
     }
 }
