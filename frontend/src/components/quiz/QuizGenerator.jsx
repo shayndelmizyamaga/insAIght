@@ -126,6 +126,7 @@ export default function QuizGenerator({
           title: resolvedTitle,
           notes,
           numQuestions,
+          questionType,
         },
         (newStatus) => {
           const isFallback = /reverting to template|template quiz|fallback/i.test(newStatus);
@@ -216,13 +217,16 @@ export default function QuizGenerator({
       )}
 
       <div className="form-group">
-        <label className="form-label">Number of Questions (1 - 10):</label>
+        <label className="form-label">Number of Questions (1 - 20):</label>
         <input
           type="number"
           min={1}
-          max={10}
+          max={20}
           value={numQuestions}
-          onChange={(e) => setNumQuestions(Math.max(1, Math.min(10, Number(e.target.value))))}
+          onChange={(e) => {
+            const parsed = Number(e.target.value);
+            setNumQuestions(Number.isNaN(parsed) ? 1 : Math.max(1, Math.min(20, parsed)));
+          }}
           disabled={isGenerating}
           className="form-control"
         />

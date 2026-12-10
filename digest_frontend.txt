@@ -1,0 +1,4137 @@
+Directory structure:
+└── frontend/
+    ├── index.html
+    ├── package.json
+    ├── vite.config.js
+    └── src/
+        ├── App.jsx
+        ├── main.jsx
+        ├── .gitkeep
+        ├── components/
+        │   ├── dashboard/
+        │   │   ├── dailyInsights.js
+        │   │   └── Dashboard.jsx
+        │   ├── layout/
+        │   │   ├── Header.jsx
+        │   │   └── Sidebar.jsx
+        │   ├── lesson/
+        │   │   ├── EditableNotes.jsx
+        │   │   ├── ExportNotesModal.jsx
+        │   │   ├── LessonInput.jsx
+        │   │   ├── LessonSummary.jsx
+        │   │   ├── MyNotes.jsx
+        │   │   └── summaryService.js
+        │   ├── quiz/
+        │   │   ├── readme.md
+        │   │   ├── attemptService.jsx
+        │   │   ├── QuizAnswering.jsx
+        │   │   ├── QuizGenerator.jsx
+        │   │   ├── quizService.js
+        │   │   ├── quizTemplates.json
+        │   │   └── weakTopicService.jsx
+        │   └── results/
+        │       ├── AnswerReview.jsx
+        │       ├── ScoreSummary.jsx
+        │       └── WeakTopics.jsx
+        ├── pages/
+        │   └── ResultsPage.jsx
+        └── utils/
+            ├── api.js
+            ├── lessonImport.js
+            ├── quizExport.js
+            ├── scoring.js
+            ├── testscoring.js
+            └── weakTopics.js
+
+================================================
+FILE: index.html
+================================================
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>insaight</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+
+
+
+================================================
+FILE: package.json
+================================================
+{
+  "name": "insaight",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.13.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.13.0",
+    "vite": "^8.3.5"
+  }
+}
+
+
+
+================================================
+FILE: vite.config.js
+================================================
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    proxy: {
+      "/api": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      "/material": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      "/note": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      // Forward quiz and question endpoints to Spring Boot (K6)
+      "/quiz": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      "/question": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      //Quiz attempt and result management
+      "/attempt": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      //Learning performance data
+      "/performance": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+      "/weak-topic": {
+        target: "http://localhost:8080",
+        changeOrigin: true,
+      },
+    },
+  },
+});
+
+
+================================================
+FILE: src/App.jsx
+================================================
+import { useEffect, useLayoutEffect, useState } from "react";
+
+import Login from "./components/account/Login";
+import Registration from "./components/account/Registration";
+import EditProfile from "./components/account/EditProfile";
+import ForgotPassword from "./components/account/ForgotPassword";
+import ResetPassword from "./components/account/ResetPassword";
+
+import Dashboard from "./components/dashboard/Dashboard";
+import Header from "./components/layout/Header";
+import Sidebar from "./components/layout/Sidebar";
+import LessonInput from "./components/lesson/LessonInput";
+import LessonSummary from "./components/lesson/LessonSummary";
+import EditableNotes from "./components/lesson/EditableNotes";
+import MyNotes from "./components/lesson/MyNotes";
+
+import QuizGenerator from "./components/quiz/QuizGenerator";
+import QuizAnswering from "./components/quiz/QuizAnswering";
+import ResultsPage from "./pages/ResultsPage";
+import { getLessonSummary } from "./components/lesson/summaryService";
+import { getWeakTopics } from "./components/quiz/weakTopicService";
+import { formatQuizHistory } from "./utils/scoring";
+import { apiFetch } from "./utils/api";
+import { resolveQuizId, submitAttempt, getQuizHistory } from "./components/quiz/attemptService";
+
+function App() {
+  // Detect password reset links
+// ORIGINAL CODE
+  const [page, setPage] = useState(() =>
+  window.location.pathname === "/reset-password"
+      ? "reset-password"
+  : "login"
+  );
+  const [currentUser, setCurrentUser] = useState(null);
+  const [theme, setTheme] = useState(() => window.localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("insAIght-theme", theme);
+  }, [theme]);
+  useEffect(() => {
+    if (window.location.pathname === "/reset-password") return;
+    apiFetch("/api/auth/session").then(async (response) => {
+      if (response.ok) {
+        setCurrentUser(await response.json());
+        setPage("dashboard");
+      }
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const expireSession = () => {
+      setCurrentUser(null);
+      setPage("login");
+      setLesson(null); setResult(null); setFinalizedNotes(null);
+      setOpenedNotes({}); setQuizHistory([]); setWeakTopicData(null); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({});
+      setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
+      setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
+      setIsTargetedRetake(false);
+    };
+    window.addEventListener("insaight:session-expired", expireSession);
+    return () => window.removeEventListener("insaight:session-expired", expireSession);
+  }, []);
+
+
+// TEMPORARY â€” DASHBOARD UI DEVELOPMENT
+  /*const [page, setPage] = useState("dashboard");
+
+  const [currentUser, setCurrentUser] = useState({
+    firstName: "Student",
+    username: "student"
+  });
+
+  const [theme, setTheme] = useState(
+    () => localStorage.getItem("insAIght-theme") || "light");
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    localStorage.setItem("insAIght-theme", theme);
+  }, [theme]); */
+
+   // Handle browser navigation for reset links
+  useEffect(() => {
+    const handlePopState = () => {
+      setPage(
+        window.location.pathname === "/reset-password"
+          ? "reset-password"
+          : "login"
+      );
+    };
+
+    window.addEventListener("popstate", handlePopState);
+
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, []);
+
+  // Navigate between authentication pages
+  const handleAuthNavigate = (destination) => {
+    if (window.location.pathname === "/reset-password") {
+      window.history.pushState({}, "", "/");
+    }
+
+    setPage(destination);
+  };
+
+  const [lesson, setLesson] = useState(null);
+  const [result, setResult] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [requestId, setRequestId] = useState(0);
+  const [finalizedNotes, setFinalizedNotes] = useState(null);
+  const [summaryOrigin, setSummaryOrigin] = useState("input");
+  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [selectedMaterialId, setSelectedMaterialId] = useState(null);
+  const [openedNotes, setOpenedNotes] = useState({});
+  const [quizHistory, setQuizHistory] = useState([]);
+  const historyUserId = currentUser?.userId;
+  // J7: Refresh persistent weaknesses on login and after saved attempts.
+  const [weakTopicData, setWeakTopicData] = useState(null);
+  const [weakTopicRevision, setWeakTopicRevision] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (historyUserId == null) return;
+    setWeakTopicData(null);
+    getWeakTopics(historyUserId)
+      .then((data) => {
+        if (!cancelled) setWeakTopicData({ ...data, userId: historyUserId });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.error("J7 - Weak topic retrieval failed:", err);
+          setWeakTopicData({ userId: historyUserId, error: true });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [historyUserId, weakTopicRevision]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setQuizHistory([]);
+    if (historyUserId == null) return;
+
+    async function loadQuizHistory() {
+      try {
+        const attempts = await getQuizHistory(historyUserId);
+        if (!cancelled) {
+          setQuizHistory(formatQuizHistory(attempts));
+          console.log("J5 - Quiz history loaded:", attempts);
+        }
+      } catch (err) {
+        if (!cancelled) console.error("J5 - History retrieval failed:", err);
+      }
+    }
+
+    loadQuizHistory();
+    return () => { cancelled = true; };
+  }, [historyUserId]);
+
+  const [lessonDraft, setLessonDraft] = useState(null);
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [page]);
+
+  const displayedResult = finalizedNotes || result;
+  
+  const handleLogin = (user) => {
+    setCurrentUser(user);
+    setPage("dashboard");
+  };
+
+  useEffect(() => {
+    if (
+      !currentUser &&
+      page !== "login" &&
+      page !== "register" &&
+      page !== "forgot-password" &&
+      page !== "reset-password"
+    ) {
+      setPage("login");
+    }
+  }, [currentUser, page]);
+
+  const handleLogout = async () => {
+    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* local state still clears */ }
+    // Clear logged-in user
+    setCurrentUser(null);
+  
+    // Clear lesson and summary
+    setLesson(null);
+    setResult(null);
+    setFinalizedNotes(null);
+  
+    // Clear loading and errors
+    setLoading(false);
+    setError("");
+    setRequestId(0);
+  
+    // Reset notes selection
+    setSummaryOrigin("input");
+    setSelectedNoteId(null);
+    setSelectedMaterialId(null);
+    setOpenedNotes({});
+    setQuizHistory([]);
+    setWeakTopicData(null);
+    setLessonDraft(null);
+  
+    // Clear quiz data
+    setQuizQuestions([]);
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+  
+    // Redirect to Login
+    setPage("login");
+  };
+
+  
+  // Quiz state
+  const [quizQuestions, setQuizQuestions] = useState([]);
+  const [userAnswers, setUserAnswers] = useState({});
+  const [activeQuizId, setActiveQuizId] = useState(null);
+  const [parentAttemptId, setParentAttemptId] = useState(null);
+  const [isSubmittingAttempt, setIsSubmittingAttempt] = useState(false);
+  const [attemptResult, setAttemptResult] = useState(null);
+
+  // J4: Track targeted weak-topic retakes
+  const [isTargetedRetake, setIsTargetedRetake] = useState(false);
+
+  // C1: Receive submitted lesson
+  const handleLessonSubmit = (submittedLesson) => {
+    setLessonDraft(null);
+    setLesson(submittedLesson);
+    setResult(null);
+    setFinalizedNotes(null);
+    setSummaryOrigin("input");
+    setQuizQuestions([]);
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+    setError("");
+    setLoading(true);
+    setPage("summary");
+    setRequestId((previous) => previous + 1);
+    setSelectedNoteId(null);
+    setSelectedMaterialId(submittedLesson.materialId);
+  };
+
+  // C2: Generate lesson summary
+  useLayoutEffect(() => {
+    if (page !== "summary" || summaryOrigin !== "input" || !loading || !lesson || requestId === 0) {
+      return;
+    }
+
+    const controller = new AbortController();
+
+    getLessonSummary(lesson, controller.signal)
+      .then((output) => {
+        if (controller.signal.aborted) return;
+
+        setResult(output);
+        setError("");
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) return;
+
+        setResult(null);
+        setError(err.message || "Something went wrong.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [page, summaryOrigin, loading, lesson, requestId]);
+
+  // C2: Retry summary generation
+  const handleRetry = () => {
+    setResult(null);
+    setFinalizedNotes(null);
+    setError("");
+    setLoading(true);
+    setRequestId((previous) => previous + 1);
+  };
+
+  // Return to lesson input
+  const handleBackToInput = () => {
+    setPage("input");
+    setLoading(false);
+    setError("");
+  };
+
+  // Open editable notes
+  const handleEditNotes = () => {
+    if (result) {
+      setResult(displayedResult);
+      setFinalizedNotes(null);
+      setPage("edit");
+    }
+  };
+
+  const handleGenerateQuiz = () => {
+    if (finalizedNotes) setPage("quiz-gen");
+  };
+
+  // Return to lesson summary
+  const handleBackToSummary = () => {
+    setPage("summary");
+  };
+
+  
+  const handleOpenNote = (note, material) => {
+    const keyPoints = note.keyPoints || "";
+
+    if (currentUser?.userId != null && material?.userId === currentUser.userId) {
+      const openedAt = Date.now();
+      setOpenedNotes((previous) => ({ ...previous, [note.noteId]: openedAt }));
+    }
+
+    const noteResult = {
+      title: material?.title || "Untitled Lesson",
+      summary: note.summary,
+      keyPoints: keyPoints
+        .split(/\r?\n/)
+        .map((point) => point.trim())
+        .filter(Boolean),
+      isDemo: false,
+    };
+
+    setResult(noteResult);
+    setFinalizedNotes(note.isFinalized || note.finalized ? noteResult : null);
+    setError("");
+    setLoading(false);
+    setSummaryOrigin("notes");
+    setPage("summary");
+    setSelectedNoteId(note.noteId);
+    setSelectedMaterialId(note.materialId);
+  };
+
+
+  // C3: Finalize notes
+
+
+  // C3: Save or finalize notes
+  const handleSaveNotes = async (notes, action = "quiz") => {
+    if (!selectedMaterialId) {
+      console.error("No Material ID found.");
+      return false;
+    }
+
+    try {
+      const isExistingNote = selectedNoteId !== null;
+
+      const noteData = {
+        summary: notes.summary,
+        keyPoints: notes.keyPoints.join("\n"),
+        isFinalized: action !== "save",
+      };
+
+      if (!isExistingNote) noteData.materialId = selectedMaterialId;
+
+      const url = isExistingNote
+        ? `/note/api/putNote?id=${selectedNoteId}`
+        : "/note/api/postNewNote";
+
+      const response = await apiFetch(url, {
+        method: isExistingNote ? "PUT" : "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(noteData),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save notes.");
+      }
+
+      const savedNote = await response.json();
+      console.log("Saved note:", savedNote);
+
+      setSelectedNoteId(savedNote.noteId);
+
+      if (action === "save") {
+        setFinalizedNotes(null);
+        setPage("notes");
+      } else {
+        setResult(notes);
+        setFinalizedNotes(notes);
+        setPage("summary");
+      }
+
+      return true;
+
+    } catch (err) {
+      console.error("Note saving error:", err);
+      return false;
+    }
+  };
+
+
+  // K1 / J5: Quiz generated
+  const handleQuizGenerated = async (questions) => {
+    setActiveQuizId(null); setParentAttemptId(null);
+    setAttemptResult(null);
+
+    try {
+      const quizId = await resolveQuizId(
+        selectedNoteId,
+        questions
+      );
+
+      setActiveQuizId(quizId);
+      console.log("J5 - Resolved quiz ID:", quizId);
+    } catch (err) {
+      console.warn("J5 - Quiz ID resolution failed:", err.message);
+    }
+
+    setQuizQuestions(questions);
+    setUserAnswers({});
+    setIsTargetedRetake(false);
+    setPage("quiz-answer");
+  };
+
+  // K2 / J1 / J2 / J3: Quiz submitted
+  const handleQuizSubmitted = async (answers) => {
+    console.log("J5 - Submission triggered:", { activeQuizId, answers, isSubmittingAttempt });
+    if (isSubmittingAttempt) return;
+    setIsSubmittingAttempt(true);
+    setAttemptResult(null);
+
+    try {
+      if (activeQuizId !== null) {
+        const savedAttempt = await submitAttempt(activeQuizId, quizQuestions, answers, parentAttemptId);
+        setAttemptResult(savedAttempt);
+        setWeakTopicRevision((previous) => previous + 1);
+        console.log("J5 - Attempt saved:", savedAttempt);
+
+        try {
+          const attempts = await getQuizHistory(currentUser.userId);
+          setQuizHistory(formatQuizHistory(attempts));
+        } catch (err) {
+          console.error("J5 - History refresh failed:", err);
+          // Preserve the newly saved attempt even if history retrieval fails.
+          setQuizHistory((previous) => [
+            ...previous.filter((item) => item.attemptId !== savedAttempt.attemptId),
+            ...formatQuizHistory([savedAttempt]),
+          ]);
+        }
+      } else {
+        console.warn("J5 - Quiz ID unavailable. Attempt will not be persisted.");
+      }
+
+      setUserAnswers(answers);
+      setPage("results");
+    } catch (err) {
+      console.error("J5 - Attempt submission failed:", err);
+      alert("Failed to save quiz attempt. Please try again.");
+    } finally {
+      setIsSubmittingAttempt(false);
+    }
+  };
+
+  // J4: Retake questions belonging to weak topics
+  const handleRetakeQuiz = (weakTopics) => {
+    if (!weakTopics || weakTopics.length === 0) {
+      return;
+    }
+
+    const targetedQuestions = quizQuestions.filter(
+      (question) => weakTopics.includes(question.topic)
+    );
+
+    if (targetedQuestions.length === 0) {
+      return;
+    }
+
+    if (activeQuizId !== null && !attemptResult?.attemptId) {
+      alert("The previous saved attempt is unavailable. Please start a new quiz.");
+      return;
+    }
+
+    setParentAttemptId(attemptResult?.attemptId ?? null);
+    setQuizQuestions(targetedQuestions);
+    setUserAnswers({});
+    setIsTargetedRetake(true);
+    setPage("quiz-answer");
+  };
+
+  // Pages that should not display the Sidebar
+  const authPages = [
+    "login",
+    "register",
+    "forgot-password",
+    "reset-password",
+  ];
+  const isStudyPage = !authPages.includes(page);
+
+  return (
+    <div className={isStudyPage ? "study-app" : undefined} style={{ minHeight: "100vh" }}>
+      {isStudyPage && (
+        <Sidebar
+          header={<Header isDashboard={page === "dashboard"} />}
+          page={page === "notes" ? "summary" : page}
+          user={currentUser}
+          onLogout={handleLogout}
+          onEditProfile={() => setPage("profile")}
+          theme={theme}
+          onToggleTheme={() => 
+            setTheme(theme === "light" ? "dark" : "light")}
+          onNavigate={(destination) => {
+            if (destination === "summary") {
+              setPage("notes");
+              return;
+            }
+
+            if (destination === "quiz-gen" && !finalizedNotes) {
+              setPage("input");
+              return;
+            }
+
+            if (
+              destination === "results" &&
+              (quizQuestions.length === 0 ||
+                Object.keys(userAnswers).length === 0)
+            ) {
+              setPage("input");
+              return;
+            }
+            
+            setPage(destination);
+          }}
+        />
+      )}
+
+      <div className={isStudyPage ? "study-content" : undefined}>
+        {page === "dashboard" && (
+          <Dashboard
+            user={currentUser}
+            theme={theme}
+            openedNotes={openedNotes}
+            quizHistory={quizHistory}
+            weakTopicData={weakTopicData?.userId === historyUserId ? weakTopicData : null}
+            onOpenNote={handleOpenNote}
+            onStartStudying={() => setPage("input")}
+            onUseMaterial={(draft) => {
+              setLessonDraft(draft);
+              setPage("input");
+            }}
+          />
+        )}
+
+        {page === "profile" && (
+          <EditProfile
+            user={currentUser}
+            onProfileLoaded={setCurrentUser}
+          />
+        )}
+
+
+        {page === "notes" && (
+          <MyNotes onOpenNote={handleOpenNote} />
+        )}
+
+
+        {/* C1: Lesson Input */}
+        {page === "input" && (
+          <LessonInput
+            initialDraft={lessonDraft}
+            onSubmitLesson={handleLessonSubmit}
+          />
+        )}
+
+        {page === "login" && (
+          <Login
+            onNavigate={handleAuthNavigate}
+            onLogin={handleLogin}
+          />
+        )}
+
+        {/* Registration */}
+        {page === "register" && (
+          <Registration onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "forgot-password" && (
+          <ForgotPassword onNavigate={handleAuthNavigate} />
+        )}
+
+                {/* Reset Password */}
+        {page === "reset-password" && (
+          <ResetPassword onNavigate={handleAuthNavigate} />
+        )}
+
+        {page === "summary" && (
+          <LessonSummary
+            result={displayedResult}
+            loading={loading}
+            error={error}
+            onBack={
+              summaryOrigin === "notes"
+                ? () => setPage("notes")
+                : handleBackToInput
+            }
+            onRetry={handleRetry}
+            onEdit={handleEditNotes}
+            onGenerateQuiz={handleGenerateQuiz}
+            isFinalizedSaved={Boolean(finalizedNotes)}
+            backLabel={
+              summaryOrigin === "notes"
+                ? "Back to My Notes"
+                : "Back to Lesson"
+            }
+          />
+        )}
+
+        {/* C3: Editable Notes */}
+        {page === "edit" && result && (
+          <EditableNotes
+            initialNotes={displayedResult}
+            isExistingNote={selectedNoteId !== null}
+            onBack={handleBackToSummary}
+            onSave={(notes) => handleSaveNotes(notes, "save")}
+            onFinalize={(notes) => handleSaveNotes(notes, "quiz")}
+          />
+        )}
+
+        {/* K1: Quiz Generator OLD CODE
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
+          />
+        )} */}
+
+        {/* K2: Quiz Answering */}
+        {page === "quiz-answer" && (
+          <QuizAnswering
+            key={isTargetedRetake ? `targeted-retake-${parentAttemptId ?? "local"}` : "normal-quiz"}
+            questions={quizQuestions}
+            onSubmitQuiz={handleQuizSubmitted}
+          />
+        )}
+
+        {/* K1 / K6: Quiz Generator NEW CODE */}
+        {page === "quiz-gen" && (
+          <QuizGenerator
+            finalizedNotes={displayedResult}
+            noteId={selectedNoteId}
+            onQuizGenerated={handleQuizGenerated}
+            onBack={handleBackToSummary}
+          />
+        )}
+
+        {/* J1 / J2 / J3 / J4: Results Page */}
+        {page === "results" && (
+          <ResultsPage
+            questions={quizQuestions}
+            answers={userAnswers}
+            attemptResult={attemptResult}
+            onRetakeWeak={handleRetakeQuiz}
+            onNewLesson={handleBackToInput}
+            isTargetedRetake={isTargetedRetake}
+            lessonTitle={displayedResult?.title || 'Practice Quiz'}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default App;
+
+
+
+================================================
+FILE: src/main.jsx
+================================================
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.jsx'
+
+createRoot(document.getElementById('root')).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+
+
+================================================
+FILE: src/.gitkeep
+================================================
+
+
+
+
+================================================
+FILE: src/components/dashboard/dailyInsights.js
+================================================
+
+export const dailyInsights = [
+  {
+    quote: "You don't have to be great to start, but you have to start to be great.",
+    author: "Zig Ziglar"
+  },
+  {
+    quote: "The way to get started is to quit talking and begin doing.",
+    author: "Walt Disney"
+  },
+  {
+    quote: "Doubt kills more dreams than failure ever will.",
+    author: "Suzy Kassem"
+  },
+  {
+    quote: "An investment in knowledge pays the best interest.",
+    author: "Benjamin Franklin"
+  },
+  {
+    quote: "It always seems impossible until it's done.",
+    author: "Nelson Mandela"
+  },
+  {
+    quote: "The secret of getting ahead is getting started.",
+    author: "Mark Twain"
+  },
+  {
+    quote: "The future depends on what you do today.",
+    author: "Mahatma Gandhi"
+  },
+  {
+    quote: "Education is the most powerful weapon which you can use to change the world.",
+    author: "Nelson Mandela"
+  },
+  {
+    quote: "Learning never exhausts the mind.",
+    author: "Leonardo da Vinci"
+  },
+  {
+    quote: "The beautiful thing about learning is that nobody can take it away from you.",
+    author: "B.B. King"
+  },
+  {
+    quote: "A little progress every day adds up to big results.",
+    author: "Unknown"
+  },
+  {
+    quote: "Success is the sum of small efforts, repeated day in and day out.",
+    author: "Robert Collier"
+  },
+  {
+    quote: "The expert in anything was once a beginner.",
+    author: "Unknown"
+  },
+  {
+    quote: "Don't let what you cannot do interfere with what you can do.",
+    author: "John Wooden"
+  },
+  {
+    quote: "It does not matter how slowly you go as long as you do not stop.",
+    author: "Unknown"
+  },
+  {
+    quote: "The only way to learn something new is to be willing to be a beginner.",
+    author: "insAIght"
+  },
+  {
+    quote: "You don't need to know everything today. Just learn something worth remembering.",
+    author: "insAIght"
+  },
+  {
+    quote: "Your mistakes are not the end of learning. They're where understanding begins.",
+    author: "insAIght"
+  },
+  {
+    quote: "A difficult lesson today can become your strongest skill tomorrow.",
+    author: "insAIght"
+  },
+  {
+    quote: "Study to understand, not just to finish.",
+    author: "insAIght"
+  },
+  {
+    quote: "One focused hour can be worth more than a whole day of distractions.",
+    author: "insAIght"
+  },
+  {
+    quote: "Every question you ask is a step toward something you didn't know yesterday.",
+    author: "insAIght"
+  },
+  {
+    quote: "You are allowed to take breaks without giving up on your goals.",
+    author: "insAIght"
+  },
+  {
+    quote: "The best notes are the ones that help you think, not just remember.",
+    author: "insAIght"
+  },
+  {
+    quote: "Don't just reread what you know. Challenge yourself with what you don't.",
+    author: "insAIght"
+  },
+  {
+    quote: "Progress is not always visible, but every meaningful effort still counts.",
+    author: "insAIght"
+  },
+  {
+    quote: "A wrong answer is an opportunity to discover the right reasoning.",
+    author: "insAIght"
+  },
+  {
+    quote: "Your learning journey is not a race against anyone else.",
+    author: "insAIght"
+  },
+  {
+    quote: "Consistency builds knowledge, and curiosity keeps it growing.",
+    author: "insAIght"
+  },
+  {
+    quote: "Today's small discovery might become tomorrow's big breakthrough.",
+    author: "insAIght"
+  }
+
+  
+];
+
+
+
+================================================
+FILE: src/components/dashboard/Dashboard.jsx
+================================================
+Error reading file with 'cp1252': 'charmap' codec can't decode byte 0x9d in position 16519: character maps to <undefined>
+
+
+================================================
+FILE: src/components/layout/Header.jsx
+================================================
+import { useState, useEffect, useRef } from "react";
+import fullHeader from "../../assets/dashboard/header-full.webp";
+import "./Header.css";
+
+function Header({ isDashboard = false }) {
+
+  const [manualCollapse, setManualCollapse] = useState(false);
+  const [scrollCollapse, setScrollCollapse] = useState(false);
+  const bannerRef = useRef(null);
+  const leftEyeRef = useRef(null);
+  const rightEyeRef = useRef(null);
+
+  // Reset when changing pages
+  useEffect(() => {
+    setManualCollapse(false);
+    setScrollCollapse(false);
+  }, [isDashboard]);
+
+  // Automatic collapse when scrolling
+  useEffect(() => {
+    if (!isDashboard) return;
+
+    const handleScroll = () => {
+      const scrollY = window.scrollY;
+
+      if (scrollY > 30) {
+        setScrollCollapse(true);
+      } else if (scrollY < 10) {
+        setScrollCollapse(false);
+      }
+    };
+
+    window.addEventListener("scroll", handleScroll, {
+      passive: true
+    });
+
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+    };
+  }, [isDashboard]);
+
+  // Determine header state
+  const isCollapsed =
+    !isDashboard || manualCollapse || scrollCollapse;
+
+  // Manual expand or collapse
+  const handleToggle = () => {
+    if (isCollapsed) {
+      setManualCollapse(false);
+      setScrollCollapse(false);
+    } else {
+      setManualCollapse(true);
+    }
+  };
+
+    // Cat eye tracking
+    useEffect(() => {
+    const handleMouseMove = (event) => {
+        const svg = bannerRef.current;
+
+        if (!svg) return;
+
+        const matrix = svg.getScreenCTM();
+
+        if (!matrix) return;
+
+        const point = svg.createSVGPoint();
+
+        point.x = event.clientX;
+        point.y = event.clientY;
+
+        const cursor = point.matrixTransform(matrix.inverse());
+
+        const moveEye = (eye, centerX, centerY) => {
+            if (!eye.current) return;
+
+            const dx = cursor.x - centerX;
+            const dy = cursor.y - centerY;
+
+            const angle = Math.atan2(dy, dx);
+            const distance = Math.min(Math.hypot(dx, dy), 100) / 100;
+
+            const moveX = Math.cos(angle) * 6 * distance;
+            const moveY = Math.sin(angle) * (dy > 0 ? 8 : 2) * distance;
+
+            eye.current.setAttribute(
+                "transform",
+                `translate(${moveX}, ${moveY})`
+            );
+        };
+
+        moveEye(leftEyeRef, 1065, 100);
+        moveEye(rightEyeRef, 1150, 100);
+    };
+
+    window.addEventListener("pointermove", handleMouseMove);
+
+    return () => {
+        window.removeEventListener("pointermove", handleMouseMove);
+    };
+    }, []);
+
+  return (
+    <header
+      className={`study-header ${isCollapsed ? "collapsed" : ""}`}
+    >
+        <svg
+        ref={bannerRef}
+        className="header-image"
+        viewBox="0 0 2611 402"
+        preserveAspectRatio="xMidYMin slice"
+        aria-hidden="true"
+        >
+        <image
+            href={fullHeader}
+            width="2611"
+            height="402"
+        />
+
+        {/* Left pupil */}
+        <g ref={leftEyeRef} className="cat-pupil">
+            <ellipse
+            cx="1065"
+            cy="100"
+            rx="8"
+            ry="10"
+            fill="#25291A"
+            />
+        </g>
+
+        {/* Right pupil */}
+        <g ref={rightEyeRef} className="cat-pupil">
+            <ellipse
+            cx="1150"
+            cy="100"
+            rx="8"
+            ry="10"
+            fill="#25291A"
+            />
+        </g>
+        </svg>
+
+      {isDashboard && (
+        <button
+          type="button"
+          className="header-toggle"
+          onClick={handleToggle}
+          aria-expanded={!isCollapsed}
+          aria-label={
+            isCollapsed ? "Expand header" : "Collapse header"
+          }
+        >
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 15 6-6 6 6" />
+          </svg>
+        </button>
+      )}
+    </header>
+  );
+}
+
+export default Header;
+
+
+================================================
+FILE: src/components/layout/Sidebar.jsx
+================================================
+import { useRef, useState } from "react";
+import insightLogo from "../../assets/insAIght-logo.png";
+import "./Sidebar.css";
+
+const menuItems = [
+  { label: "Dashboard", icon: "home", page: "dashboard" },
+  { label: "Generate Notes", icon: "sparkle", page: "input" },
+  { label: "My Notes", icon: "notes", page: "summary" },
+  { label: "Quizzes", icon: "pencil", page: "quiz-gen" },
+  { label: "Retake (Weak Topics)", icon: "target", page: "results" },
+];
+
+function SidebarIcon({ name }) {
+  const shapes = {
+    home: <path fill="currentColor" stroke="none" d="M2 10.8 12 2l10 8.8-1.6 1.8-1.4-1.2V21h-5v-6h-4v6H5v-9.6l-1.4 1.2Z" />,
+    sparkle: <path fill="currentColor" stroke="none" d="M12 0c1.4 8.1 3.9 10.6 12 12-8.1 1.4-10.6 3.9-12 12C10.6 15.9 8.1 13.4 0 12 8.1 10.6 10.6 8.1 12 0Z" />,
+    notes: <><path fill="currentColor" stroke="none" d="M5 2h9l5 5v15H5z" /><path className="ins-sidebar-note-detail" strokeWidth="1.2" d="M14 2v5h5M8 10h8m-8 3h8m-8 3h8m-8 3h8" /></>,
+    pencil: <path fill="currentColor" stroke="none" d="m16.8 3.2 4 4a1.5 1.5 0 0 1 0 2.1l-1.7 1.7-6.1-6.1 1.7-1.7a1.5 1.5 0 0 1 2.1 0ZM12 5.9l6.1 6.1-8.5 8.5-6.6 1.5L4.5 15Z" />,
+    target: <><path d="M19.2 10a9 9 0 1 1-5.2-5.2M16.5 11a6 6 0 1 1-3.5-3.5" /><path d="m12 12 8-8m-3 0h3v3" /><circle cx="12" cy="12" r="2" /></>,
+    moon: <path fill="currentColor" stroke="none" d="M21.4 14.3A9.8 9.8 0 0 1 9.7 2.6 10 10 0 1 0 21.4 14.3Z" />,
+    sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>,
+    account: <><circle fill="currentColor" stroke="none" cx="12" cy="7" r="4.1" /><path fill="currentColor" stroke="none" d="M3 22c0-5.6 3.6-9 9-9s9 3.4 9 9a19 19 0 0 1-18 0Z" /></>,
+  };
+
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {shapes[name]}
+    </svg>
+  );
+}
+
+function Sidebar({ header, page, user, onLogout, onNavigate, theme = "light", onToggleTheme, onEditProfile }) {
+  const [expanded, setExpanded] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountButton = useRef(null);
+  const themeLabel = theme === "light" ? "Switch to Dark Mode" : "Switch to Light Mode";
+  const userName = user?.name || user?.firstName || "Student";
+
+  return (
+    <>
+      <div className="study-banner">
+        {header}
+        <button
+          type="button"
+          className="study-banner-logo"
+          aria-label={expanded ? "Collapse insAIght navigation" : "Expand insAIght navigation"}
+          aria-expanded={expanded}
+          aria-controls="ins-sidebar"
+          onClick={() => {
+            setExpanded((previous) => !previous);
+            setAccountOpen(false);
+          }}
+        >
+          <img src={insightLogo} alt="" />
+          <span className="study-banner-wordmark" aria-hidden="true">ins<span>AI</span>ght</span>
+        </button>
+      </div>
+      <aside
+        id="ins-sidebar"
+        className={`ins-sidebar${expanded ? " ins-sidebar-expanded" : ""}`}
+        aria-label="Study sidebar"
+      >
+        <nav className="ins-sidebar-nav" aria-label="Study navigation">
+          <div className="ins-sidebar-links">
+            {menuItems.map(({ label, icon, page: destination }) => (
+              <button
+                key={destination}
+                type="button"
+                className="ins-sidebar-link"
+                aria-current={page === destination ? "page" : undefined}
+                aria-label={label}
+                onClick={() => {
+                  setAccountOpen(false);
+                  onNavigate(destination);
+                }}
+              >
+                <span className="ins-sidebar-icon"><SidebarIcon name={icon} /></span>
+                <span className="ins-sidebar-label" aria-hidden="true">{label}</span>
+              </button>
+            ))}
+          </div>
+        </nav>
+
+        <div
+          className="ins-sidebar-utility"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setAccountOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && accountOpen) {
+              event.stopPropagation();
+              setAccountOpen(false);
+              accountButton.current.focus();
+            }
+          }}
+        >
+          <button type="button" className="ins-sidebar-link" onClick={onToggleTheme} aria-label={themeLabel}>
+            <span className="ins-sidebar-icon"><SidebarIcon name={theme === "light" ? "moon" : "sun"} /></span>
+            <span className="ins-sidebar-label" aria-hidden="true">{theme === "light" ? "Dark Mode" : "Light Mode"}</span>
+          </button>
+          <button
+            ref={accountButton}
+            type="button"
+            className="ins-sidebar-link ins-sidebar-account"
+            onClick={() => setAccountOpen((previous) => !previous)}
+            aria-label={`Account for ${userName}`}
+            aria-expanded={accountOpen}
+            aria-controls={accountOpen ? "ins-sidebar-profile" : undefined}
+          >
+            <span className="ins-sidebar-icon"><SidebarIcon name="account" /></span>
+            <span className="ins-sidebar-label" aria-hidden="true">{userName}</span>
+          </button>
+          {accountOpen && (
+            <div className="ins-sidebar-profile" id="ins-sidebar-profile">
+              <button type="button" onClick={() => {
+                setAccountOpen(false);
+                onEditProfile();
+              }}>Edit Profile</button>
+              <button type="button" onClick={onLogout}>Log out</button>
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+export default Sidebar;
+
+
+
+================================================
+FILE: src/components/lesson/EditableNotes.jsx
+================================================
+Error reading file with 'cp1252': 'charmap' codec can't decode byte 0x90 in position 3051: character maps to <undefined>
+
+
+================================================
+FILE: src/components/lesson/ExportNotesModal.jsx
+================================================
+import { useEffect, useRef, useState } from "react";
+import { jsPDF } from "jspdf";
+import notoSansRegularUrl from "../../assets/fonts/NotoSans-Regular.ttf?url";
+import notoSansBoldUrl from "../../assets/fonts/NotoSans-Bold.ttf?url";
+import "./exportNotesModal.css";
+
+function ExportNotesModal({ note, onClose }) {
+  const [format, setFormat] = useState("pdf");
+  const [error, setError] = useState("");
+  const [isExporting, setIsExporting] = useState(false);
+  const exportInProgress = useRef(false);
+
+  const handleDone = async () => {
+    if (exportInProgress.current) return;
+    exportInProgress.current = true;
+    setIsExporting(true);
+    setError("");
+    let objectUrl;
+    let anchor;
+    let downloadInitiated = false;
+
+    try {
+      const title = typeof note?.title === "string" ? note.title : "";
+      const filenameBase = title
+        .normalize("NFKC")
+        .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .replace(/[. ]+$/g, "")
+        .slice(0, 100);
+      const filename = `${filenameBase || "lesson-notes"}.${format}`;
+      const keyPoints = Array.isArray(note?.keyPoints)
+        ? note.keyPoints
+        : typeof note?.keyPoints === "string"
+          ? note.keyPoints.split(/\r?\n/)
+          : [];
+      const content = [
+        title || "Untitled Lesson",
+        "",
+        "Summary",
+        note?.summary ?? "",
+        "",
+        "Key Points",
+        ...keyPoints.map((point, index) => `${index + 1}. ${point}`),
+        "",
+      ].join("\n");
+
+      let blob;
+      if (format === "pdf") {
+        const [regularResponse, boldResponse] = await Promise.all([
+          fetch(notoSansRegularUrl),
+          fetch(notoSansBoldUrl),
+        ]);
+        if (!regularResponse.ok || !boldResponse.ok) throw new Error("Unable to load PDF fonts.");
+        const [regularBuffer, boldBuffer] = await Promise.all([
+          regularResponse.arrayBuffer(),
+          boldResponse.arrayBuffer(),
+        ]);
+        const toBase64 = (buffer) => {
+          const bytes = new Uint8Array(buffer);
+          let binary = "";
+          const chunkSize = 0x8000;
+          for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
+          }
+          return btoa(binary);
+        };
+        const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
+        pdf.addFileToVFS("NotoSans-Regular.ttf", toBase64(regularBuffer));
+        pdf.addFont("NotoSans-Regular.ttf", "NotoSans", "normal");
+        pdf.addFileToVFS("NotoSans-Bold.ttf", toBase64(boldBuffer));
+        pdf.addFont("NotoSans-Bold.ttf", "NotoSans", "bold");
+        pdf.setFont("NotoSans", "normal");
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 20;
+        const usableWidth = pageWidth - margin * 2;
+        let y = margin;
+        const addPageIfNeeded = (height) => {
+          if (y + height > pageHeight - margin) { pdf.addPage(); y = margin; }
+        };
+        const writeWrapped = (text, { size = 11, color = [45, 55, 50], bold = false, gap = 1.5 } = {}) => {
+          pdf.setFont("NotoSans", bold ? "bold" : "normal");
+          pdf.setFontSize(size);
+          pdf.setTextColor(...color);
+          const paragraphs = String(text ?? "").split(/\r\n|\n|\r/);
+          const lineHeight = size * 0.45;
+          paragraphs.forEach((paragraph, paragraphIndex) => {
+            if (paragraph.length === 0) {
+              addPageIfNeeded(lineHeight);
+              y += lineHeight;
+              return;
+            }
+            const lines = pdf.splitTextToSize(paragraph, usableWidth);
+            lines.forEach((line) => {
+              addPageIfNeeded(lineHeight + gap);
+              pdf.text(line, margin, y);
+              y += lineHeight + gap;
+            });
+            if (paragraphIndex < paragraphs.length - 1) y += gap;
+          });
+        };
+        const title = typeof note?.title === "string" ? note.title : "";
+        pdf.setFillColor(255, 255, 255);
+        pdf.setProperties({ title: title || "Lesson Notes", subject: "Exported from InsAIght" });
+        writeWrapped("InsAIght", { size: 11, color: [41, 125, 82], bold: true, gap: 5 });
+        pdf.setDrawColor(41, 125, 82); pdf.setLineWidth(0.7); pdf.line(margin, y, pageWidth - margin, y); y += 9;
+        writeWrapped(title || "Untitled Lesson", { size: 22, color: [34, 49, 40], bold: true, gap: 4 });
+        y += 5;
+        writeWrapped("Summary", { size: 15, color: [41, 125, 82], bold: true, gap: 3 });
+        writeWrapped(note?.summary ?? "", { size: 11 });
+        y += 7;
+        writeWrapped("Key Points", { size: 15, color: [41, 125, 82], bold: true, gap: 3 });
+        keyPoints.forEach((point, index) => writeWrapped(`${index + 1}. ${point}`, { size: 11, gap: 2 }));
+        const pageCount = pdf.getNumberOfPages();
+        for (let page = 1; page <= pageCount; page += 1) {
+          pdf.setPage(page); pdf.setFont("NotoSans", "normal"); pdf.setFontSize(8); pdf.setTextColor(125, 135, 129);
+          pdf.text("Exported from InsAIght", margin, pageHeight - 10);
+          pdf.text(`${page} / ${pageCount}`, pageWidth - margin, pageHeight - 10, { align: "right" });
+        }
+        blob = pdf.output("blob");
+      } else {
+        blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      }
+      objectUrl = URL.createObjectURL(blob);
+      anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      anchor.style.display = "none";
+      document.body.appendChild(anchor);
+      anchor.click();
+      downloadInitiated = true;
+      onClose();
+    } catch (exportError) {
+      console.error(`${format.toUpperCase()} export error:`, exportError);
+      setError(format === "pdf"
+        ? "Unable to create or download the PDF file. Please try again."
+        : "Unable to create or download the TXT file. Please try again.");
+    } finally {
+      anchor?.remove();
+      if (objectUrl) window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      if (!downloadInitiated) {
+        exportInProgress.current = false;
+        setIsExporting(false);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onClose]);
+
+  return (
+    <div className="export-notes-overlay" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <section className="export-notes-modal" role="dialog" aria-modal="true" aria-labelledby="export-notes-heading">
+        <button className="export-notes-close" type="button" onClick={onClose} aria-label="Close export dialog">Ã—</button>
+        <span className="export-notes-eyebrow">STUDY MATERIAL</span>
+        <h2 id="export-notes-heading">Export Notes</h2>
+        <p className="export-notes-title">{note.title || "Untitled Note"}</p>
+        <p className="export-notes-subtitle">Take your study notes with you.</p>
+
+        <div className="export-format-list" role="radiogroup" aria-label="Export format">
+          <button type="button" role="radio" aria-checked={format === "pdf"} className={`export-format-option ${format === "pdf" ? "is-selected" : ""}`} onClick={() => setFormat("pdf")}>
+            <span className="export-format-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6zM14 2v5h5M9 13h7m-7 3h7" /></svg></span>
+            <span className="export-format-copy"><strong>PDF Document</strong><small>Ideal for reading and printing.</small></span>
+            <span className="export-format-radio" aria-hidden="true" />
+          </button>
+          <button type="button" role="radio" aria-checked={format === "txt"} className={`export-format-option ${format === "txt" ? "is-selected" : ""}`} onClick={() => setFormat("txt")}>
+            <span className="export-format-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 2h8l5 5v15H6zM14 2v5h5M9 12h7m-7 3h7m-7 3h5" /></svg></span>
+            <span className="export-format-copy"><strong>TXT Document</strong><small>Simple, editable plain text.</small></span>
+            <span className="export-format-radio" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="export-notes-actions">
+          <button type="button" className="export-cancel" onClick={onClose}>Cancel</button>
+          <button type="button" className="export-download" onClick={handleDone} disabled={isExporting}>{isExporting ? "Downloading..." : "Done"}</button>
+        </div>
+        {error && <p className="export-notes-error" role="alert">{error}</p>}
+      </section>
+    </div>
+  );
+}
+
+export default ExportNotesModal;
+
+
+
+================================================
+FILE: src/components/lesson/LessonInput.jsx
+================================================
+
+import { useEffect, useRef, useState } from "react";
+import "./lesson.css";
+import { apiFetch } from "../../utils/api";
+import { getLessonImportError, LESSON_IMPORT_ACCEPT, readLessonFile } from "../../utils/lessonImport";
+
+function formatImportSize(bytes) {
+  if (bytes < 1_000) return `${bytes} B`;
+  if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(1)} KB`;
+  return `${(bytes / 1_000_000).toFixed(2)} MB`;
+}
+
+function LessonInput({ onSubmitLesson, initialDraft }) {
+  const [title, setTitle] = useState(initialDraft?.title || "");
+  const [content, setContent] = useState(initialDraft?.content || "");
+  const importDialog = useRef(null);
+  const importButton = useRef(null);
+  const browseButton = useRef(null);
+  const fileInput = useRef(null);
+  const importRequest = useRef(null);
+  const dragDepth = useRef(0);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isDraggingFile, setIsDraggingFile] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importSuccess, setImportSuccess] = useState("");
+  const [error, setError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [materials, setMaterials] = useState([]);
+  const [loadingMaterials, setLoadingMaterials] = useState(true);
+  const [materialsError, setMaterialsError] = useState("");
+  const [editingId, setEditingId] = useState(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [editError, setEditError] = useState("");
+
+  // DELETE - New states
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+
+  useEffect(() => () => {
+    importRequest.current?.abort();
+  }, []);
+
+  // READ - Load saved materials from Spring Boot
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadMaterials = async () => {
+      try {
+        const response = await apiFetch(
+          "/material/api/getAllMaterials",
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error("Failed to load materials.");
+        }
+
+        const data = await response.json();
+
+        if (!controller.signal.aborted) {
+          setMaterials(data);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setMaterialsError("Unable to load saved materials.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingMaterials(false);
+        }
+      }
+    };
+
+    loadMaterials();
+
+    return () => controller.abort();
+  }, []);
+
+  // Start editing an existing material
+  const handleStartEdit = (material) => {
+    setEditingId(material.materialId);
+    setEditTitle(material.title);
+    setEditContent(material.content);
+    setEditError("");
+  };
+
+  // UPDATE - Save edited material to MySQL
+  const handleUpdateMaterial = async (materialId) => {
+    if (!editTitle.trim() || !editContent.trim()) {
+      setEditError("Please fill in all fields.");
+      return;
+    }
+
+    setIsUpdating(true);
+    setEditError("");
+
+    try {
+      const response = await apiFetch(
+        `/material/api/putMaterial?id=${materialId}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            title: editTitle.trim(),
+            content: editContent.trim(),
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to update material.");
+      }
+
+      const updatedMaterial = await response.json();
+
+      setMaterials((previous) =>
+        previous.map((material) =>
+          material.materialId === materialId
+            ? updatedMaterial
+            : material
+        )
+      );
+
+      setEditingId(null);
+    } catch (err) {
+      console.error("Update material error:", err);
+      setEditError("Unable to update material. Please try again.");
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  // DELETE - Delete material if it has no associated notes
+  const handleDeleteMaterial = async (materialId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this material?"
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(materialId);
+    setDeleteError("");
+
+    try {
+      const response = await apiFetch(
+        `/material/api/deleteMaterial/${materialId}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to delete material.");
+      }
+
+      const message = await response.text();
+
+      if (message.includes("Cannot delete")) {
+        setDeleteError(message);
+        return;
+      }
+
+      if (message.includes("does not exist")) {
+        setDeleteError(message);
+        return;
+      }
+
+      if (message.includes("successfully deleted")) {
+        setMaterials((previous) =>
+          previous.filter(
+            (material) => material.materialId !== materialId
+          )
+        );
+      } else {
+        setDeleteError("Unexpected response from server.");
+      }
+    } catch (err) {
+      console.error("Delete material error:", err);
+      setDeleteError(
+        "Unable to delete material. Please try again."
+      );
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const openImportDialog = () => {
+    importDialog.current.showModal();
+    browseButton.current.focus();
+  };
+
+  const closeImportDialog = () => {
+    importRequest.current?.abort();
+    importRequest.current = null;
+    dragDepth.current = 0;
+    setSelectedFile(null);
+    setIsDraggingFile(false);
+    setIsImporting(false);
+    setImportError("");
+    importDialog.current.close();
+    importButton.current.focus();
+  };
+
+  const selectImportFile = (files) => {
+    if (!files.length || importRequest.current) return;
+
+    const message = getLessonImportError(files);
+    setSelectedFile(message ? null : files[0]);
+    setImportError(message);
+  };
+
+  const handleImportFile = async () => {
+    if (!selectedFile || importRequest.current) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    importRequest.current = controller;
+    setIsImporting(true);
+    setImportError("");
+    setImportSuccess("");
+
+    try {
+      const { title: suggestedTitle, content: text } = await readLessonFile(selectedFile, signal);
+      if (signal.aborted) return;
+      if (
+        ((suggestedTitle && title) || content) &&
+        !window.confirm("Replace the existing lesson fields with this fileâ€™s title and text?")
+      ) {
+        return;
+      }
+
+      if (suggestedTitle) setTitle(suggestedTitle);
+      setContent(text);
+      setError("");
+      setImportSuccess("File imported. Review the lesson title and content before submitting.");
+      closeImportDialog();
+    } catch (error) {
+      if (!signal.aborted) setImportError(error.message);
+    } finally {
+      if (importRequest.current === controller) {
+        importRequest.current = null;
+        setIsImporting(false);
+      }
+    }
+  };
+
+  // CREATE - Submit new lesson material
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!title.trim() || !content.trim()) {
+      setError("Please fill in all fields.");
+      return;
+    }
+
+    const lesson = {
+      title: title.trim(),
+      content: content.trim(),
+    };
+
+    setError("");
+    setIsSaving(true);
+
+    try {
+      const response = await apiFetch(
+        "/material/api/postNewMaterial",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(lesson),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to save the lesson.");
+      }
+
+      const savedLesson = await response.json();
+
+      if (onSubmitLesson) {
+        onSubmitLesson(savedLesson);
+      }
+    } catch (err) {
+      setError(
+        "Unable to save the lesson. Please try again."
+      );
+      console.error(err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="lesson-page">
+      <main className="lesson-main">
+        <div className="lesson-heading">
+          <h1>Add Lesson Material</h1>
+          <p>
+            Start your study session by adding your lesson content.
+          </p>
+        </div>
+
+        {/* CREATE - Lesson input form */}
+        <div className="lesson-editor">
+          <form onSubmit={handleSubmit} noValidate>
+            <div className="lesson-field">
+              <label htmlFor="lesson-title">
+                Lesson Title
+              </label>
+
+              <input
+                id="lesson-title"
+                type="text"
+                placeholder="e.g. Introduction to Database Systems"
+                value={title}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setError("");
+                }}
+              />
+            </div>
+
+            <div className="lesson-field">
+              <div className="lesson-content-header">
+                <label htmlFor="lesson-content">
+                  Lesson Content
+                </label>
+                <button
+                  ref={importButton}
+                  type="button"
+                  className="lesson-import-button"
+                  aria-haspopup="dialog"
+                  onClick={openImportDialog}
+                >
+                  Import Files
+                </button>
+              </div>
+
+              <div className="lesson-import-status" role="status">{importSuccess}</div>
+
+              <textarea
+                id="lesson-content"
+                placeholder="Paste or type your lesson material here..."
+                value={content}
+                rows={14}
+                onChange={(e) => {
+                  setContent(e.target.value);
+                  setError("");
+                }}
+              />
+
+              <div className="lesson-meta">
+                <span>Text input</span>
+                <span>{content.length} characters</span>
+              </div>
+            </div>
+
+            {error && (
+              <p className="lesson-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className="lesson-actions">
+              <button type="submit" disabled={isSaving}>
+                {isSaving
+                  ? "Saving Lesson..."
+                  : "Submit Lesson â†’"}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <dialog
+          ref={importDialog}
+          className="lesson-import-dialog"
+          aria-labelledby="lesson-import-title"
+          aria-describedby="lesson-import-description"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeImportDialog();
+          }}
+          onDragOver={(event) => {
+            if (event.dataTransfer.types.includes("Files")) event.preventDefault();
+          }}
+          onDrop={(event) => {
+            if (event.dataTransfer.files.length) event.preventDefault();
+          }}
+        >
+          <div className="lesson-import-header">
+            <h2 id="lesson-import-title">Import lesson files</h2>
+            <button
+              type="button"
+              className="lesson-import-close"
+              aria-label="Close import dialog"
+              onClick={closeImportDialog}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+          <p id="lesson-import-description" className="lesson-import-description">
+            Fill in your lesson from a text file or a PDF with selectable text.
+          </p>
+
+          <div
+            className={`lesson-import-dropzone${isDraggingFile ? " is-dragging" : ""}`}
+            onDragEnter={(event) => {
+              if (isImporting || !event.dataTransfer.types.includes("Files")) return;
+              dragDepth.current += 1;
+              setIsDraggingFile(true);
+            }}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes("Files")) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = isImporting ? "none" : "copy";
+            }}
+            onDragLeave={() => {
+              dragDepth.current = Math.max(0, dragDepth.current - 1);
+              if (!dragDepth.current) setIsDraggingFile(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              dragDepth.current = 0;
+              setIsDraggingFile(false);
+              selectImportFile(event.dataTransfer.files);
+            }}
+          >
+            <svg className="lesson-import-icon" width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 16V3m-5 5 5-5 5 5M4 16v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+            </svg>
+            <p>Drag and drop your file here</p>
+            <input
+              ref={fileInput}
+              type="file"
+              accept={LESSON_IMPORT_ACCEPT}
+              hidden
+              disabled={isImporting}
+              onChange={(event) => {
+                selectImportFile(event.currentTarget.files);
+                event.currentTarget.value = "";
+              }}
+            />
+            <button
+              ref={browseButton}
+              type="button"
+              className="lesson-import-button"
+              onClick={() => fileInput.current.click()}
+              disabled={isImporting}
+              aria-describedby="lesson-import-formats"
+            >
+              Browse Files
+            </button>
+            <small id="lesson-import-formats">.TXT and .PDF Â· Maximum 10 MB</small>
+          </div>
+
+          <div className="lesson-import-selection" role="status">
+            {selectedFile && (
+              <div className="lesson-import-file">
+                <span>{selectedFile.name}</span>
+                <span>{formatImportSize(selectedFile.size)}</span>
+              </div>
+            )}
+            {isImporting && <p className="lesson-import-status">Extracting lesson textâ€¦</p>}
+          </div>
+          {importError && (
+            <p className="lesson-error lesson-import-error" role="alert">{importError}</p>
+          )}
+
+          <div className="lesson-import-actions">
+            <button type="button" className="lesson-import-button" onClick={closeImportDialog}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="lesson-import-button lesson-import-primary"
+              onClick={handleImportFile}
+              disabled={!selectedFile}
+              aria-disabled={isImporting || !selectedFile}
+            >
+              Import File
+            </button>
+          </div>
+        </dialog>
+
+        {/* READ, UPDATE, DELETE - Saved materials */}
+        <div
+          className="lesson-editor"
+          style={{ marginTop: "28px" }}
+        >
+          <h2>My Materials</h2>
+          <p>Previously submitted lesson materials.</p>
+
+          {deleteError && (
+            <p className="lesson-error" role="alert">
+              {deleteError}
+            </p>
+          )}
+
+          {loadingMaterials && (
+            <p>Loading materials...</p>
+          )}
+
+          {materialsError && (
+            <p className="lesson-error" role="alert">
+              {materialsError}
+            </p>
+          )}
+
+          {!loadingMaterials &&
+            !materialsError &&
+            materials.length === 0 && (
+              <p>No saved materials yet.</p>
+            )}
+
+          {!loadingMaterials &&
+            !materialsError &&
+            materials.map((material) => (
+              <div
+                key={material.materialId}
+                style={{
+                  padding: "20px 0",
+                  borderBottom: "1px solid var(--border-color)",
+                }}
+              >
+                {editingId === material.materialId ? (
+                  <div className="material-edit-form">
+                    <label
+                      htmlFor={`edit-title-${material.materialId}`}
+                    >
+                      Lesson Title
+                    </label>
+
+                    <input
+                      id={`edit-title-${material.materialId}`}
+                      className="material-edit-input"
+                      type="text"
+                      value={editTitle}
+                      onChange={(e) =>
+                        setEditTitle(e.target.value)
+                      }
+                      disabled={isUpdating}
+                    />
+
+                    <label
+                      htmlFor={`edit-content-${material.materialId}`}
+                    >
+                      Lesson Content
+                    </label>
+
+                    <textarea
+                      id={`edit-content-${material.materialId}`}
+                      className="material-edit-textarea"
+                      value={editContent}
+                      onChange={(e) =>
+                        setEditContent(e.target.value)
+                      }
+                      rows={5}
+                      disabled={isUpdating}
+                    />
+
+                    {editError && (
+                      <p className="lesson-error" role="alert">
+                        {editError}
+                      </p>
+                    )}
+
+                    <div className="material-edit-actions">
+                      <button
+                        type="button"
+                        className="material-cancel-btn"
+                        onClick={() => {
+                          setEditingId(null);
+                          setEditError("");
+                        }}
+                        disabled={isUpdating}
+                      >
+                        Cancel
+                      </button>
+
+                      <button
+                        type="button"
+                        className="material-save-btn"
+                        onClick={() =>
+                          handleUpdateMaterial(
+                            material.materialId
+                          )
+                        }
+                        disabled={isUpdating}
+                      >
+                        {isUpdating
+                          ? "Saving..."
+                          : "Save Changes"}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <h3>{material.title}</h3>
+
+                    <p>
+                      {material.content?.length > 150
+                        ? material.content.slice(0, 150) + "..."
+                        : material.content}
+                    </p>
+
+                    <div className="material-actions">
+                      <button
+                        type="button"
+                        className="material-edit-btn"
+                        onClick={() =>
+                          handleStartEdit(material)
+                        }
+                        disabled={
+                          deletingId === material.materialId
+                        }
+                      >
+                        Edit
+                      </button>
+
+                      <button
+                        type="button"
+                        className="material-delete-btn"
+                        onClick={() =>
+                          handleDeleteMaterial(
+                            material.materialId
+                          )
+                        }
+                        disabled={
+                          deletingId === material.materialId
+                        }
+                      >
+                        {deletingId === material.materialId
+                          ? "Deleting..."
+                          : "Delete"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export default LessonInput;
+
+
+
+================================================
+FILE: src/components/lesson/LessonSummary.jsx
+================================================
+
+import "./summary.css";
+import { useState } from "react";
+import ExportNotesModal from "./ExportNotesModal";
+
+function LessonSummary({
+  result,
+  loading,
+  error,
+  onBack,
+  onRetry,
+  onEdit,
+  onGenerateQuiz,
+  isFinalizedSaved = false,
+  backLabel = "Back to Lesson",
+}) {
+  const [exportOpen, setExportOpen] = useState(false);
+  return (
+    <div className="summary-page">
+      <main className="summary-main">
+        <div className="summary-header">
+          <button
+            type="button"
+            className="summary-back"
+            onClick={onBack}
+          >
+            ← {backLabel}
+          </button>
+
+          <h1>{isFinalizedSaved ? "Finalized Notes" : "Lesson Summary"}</h1>
+          <p>
+            Review your lesson summary and key points.
+          </p>
+        </div>
+
+        {loading && (
+          <div
+            className="summary-state"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="summary-spinner" />
+            <h2>Preparing your summary...</h2>
+            <p>Please wait while we process your lesson.</p>
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="summary-state" role="alert">
+            <h2>Unable to Generate Summary</h2>
+            <p>{error}</p>
+            <button type="button" onClick={onRetry}>
+              Try Again
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && !result && (
+          <div className="summary-state">
+            <h2>No Summary Available</h2>
+            <p>
+              Submit a lesson to view its summary
+              and key points.
+            </p>
+            <button type="button" onClick={onBack}>
+              Add Lesson
+            </button>
+          </div>
+        )}
+
+        {!loading && !error && result && (
+          <div className="summary-content">
+            {result.isDemo && (
+              <div className="summary-demo">
+                <strong>Basic Summary</strong>
+                <p>AI summary unavailable. Showing a basic summary from your lesson.</p>
+              </div>
+            )}
+
+            <div className="summary-card">
+              <span className="summary-label">
+                LESSON MATERIAL
+              </span>
+              <h2>{result.title}</h2>
+            </div>
+
+            <div className="summary-card">
+              <span className="summary-label">
+                SUMMARY
+              </span>
+              <h2>Lesson Overview</h2>
+              <p className="summary-text">
+                {result.summary}
+              </p>
+            </div>
+
+            <div className="summary-card">
+              <span className="summary-label">
+                KEY POINTS
+              </span>
+              <h2>Important Concepts</h2>
+
+              <ul className="summary-points">
+                {result.keyPoints.map((point, index) => (
+                  <li key={index}>
+                    <span className="point-number">
+                      {index + 1}
+                    </span>
+                    <span>{point}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="summary-footer">
+              <div className="summary-footer-copy">
+                {isFinalizedSaved && <p className="summary-success" role="status">Notes successfully finalized!</p>}
+                <p>Review the generated content before using it for studying.</p>
+              </div>
+
+              <div className="summary-footer-actions">
+                <button type="button" onClick={onEdit}>
+                  Edit Notes
+                </button>
+                {isFinalizedSaved && <button type="button" onClick={() => setExportOpen(true)}>Export Notes</button>}
+                {isFinalizedSaved && <button type="button" onClick={onGenerateQuiz}>Generate Quiz</button>}
+              </div>
+            </div>
+            {exportOpen && <ExportNotesModal note={result} onClose={() => setExportOpen(false)} />}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+export default LessonSummary;
+
+
+
+================================================
+FILE: src/components/lesson/MyNotes.jsx
+================================================
+
+import { useEffect, useState } from "react";
+import "./myNotes.css";
+import { apiFetch } from "../../utils/api";
+import ExportNotesModal from "./ExportNotesModal";
+
+function MyNotes({ onOpenNote }) {
+  const [notes, setNotes] = useState([]);
+  const [materials, setMaterials] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [deletingId, setDeletingId] = useState(null);
+  const [noteToExport, setNoteToExport] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadNotes = async () => {
+      try {
+        const [notesResponse, materialsResponse] =
+          await Promise.all([
+            apiFetch("/note/api/getAllNotes", {
+              signal: controller.signal,
+            }),
+            apiFetch("/material/api/getAllMaterials", {
+              signal: controller.signal,
+            }),
+          ]);
+
+        if (!notesResponse.ok || !materialsResponse.ok) {
+          throw new Error("Failed to load saved notes.");
+        }
+
+        const [savedNotes, savedMaterials] = await Promise.all([
+          notesResponse.json(),
+          materialsResponse.json(),
+        ]);
+
+        if (!controller.signal.aborted) {
+          setNotes(savedNotes);
+          setMaterials(savedMaterials);
+        }
+      } catch (err) {
+        if (!controller.signal.aborted) {
+          setError(err.message || "Unable to load notes.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadNotes();
+
+    return () => controller.abort();
+  }, []);
+
+  const getMaterial = (materialId) => {
+    return materials.find(
+      (material) => material.materialId === materialId
+    );
+  };
+
+  
+  const handleDeleteNote = async (noteId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to delete this note? This action cannot be undone."
+    );
+
+    if (!confirmed) return;
+
+    setDeletingId(noteId);
+    setError("");
+
+    try {
+      const response = await apiFetch(
+        `note/api/deleteNote/${noteId}`,
+        {
+          method: "DELETE",
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to delete note.");
+      }
+
+      setNotes((previous) =>
+        previous.filter((note) => note.noteId !== noteId)
+      );
+
+    } catch (err) {
+      console.error("Delete note error:", err);
+      setError("Unable to delete note. Please try again.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+
+  return (
+    <div className="my-notes-page">
+      <main className="my-notes-main">
+        <div className="my-notes-header">
+          <h1>My Notes</h1>
+          <p>Your saved study materials, all in one place.</p>
+        </div>
+
+        {loading && (
+          <div className="my-notes-message" role="status">
+            Loading your notes...
+          </div>
+        )}
+
+        {!loading && error && (
+          <div className="my-notes-message" role="alert">
+            {error}
+          </div>
+        )}
+
+        {!loading && !error && notes.length === 0 && (
+          <div className="my-notes-empty">
+            <span className="my-notes-empty-icon">ðŸ“š</span>
+            <h2>No saved notes yet</h2>
+            <p>
+              Generate and finalize your first study note
+              to see it here.
+            </p>
+          </div>
+        )}
+
+        {!loading && !error && notes.length > 0 && (
+          <div className="my-notes-grid">
+            {notes.map((note) => {
+              const material = getMaterial(note.materialId);
+
+              return (
+                <article
+                  className="my-note-card"
+                  key={note.noteId}
+                >
+                  <div className="my-note-top">
+                    <span className="my-note-icon">ðŸ“–</span>
+                    <span className="my-note-type">
+                      STUDY NOTE
+                    </span>
+                  </div>
+
+                  <h2>
+                    {material?.title ||
+                      `Material ${note.materialId}`}
+                  </h2>
+
+                  <p className="my-note-preview">
+                    {note.summary || "No summary available."}
+                  </p>
+                  <div className="my-note-footer">
+                    <button
+                      type="button"
+                      className="my-note-delete"
+                      onClick={() => handleDeleteNote(note.noteId)}
+                      disabled={deletingId === note.noteId}
+                    >
+                      {deletingId === note.noteId ? "Deleting..." : "Delete"}
+                    </button>
+
+                    {(note.isFinalized || note.finalized) && (
+                      <button
+                        type="button"
+                        className="my-note-export"
+                        onClick={() => setNoteToExport({
+                          title: material?.title || `Material ${note.materialId}`,
+                          summary: note.summary || "",
+                          keyPoints: note.keyPoints || "",
+                        })}
+                        disabled={deletingId === note.noteId}
+                      >
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v10m0 0 4-4m-4 4L6 8M3 13v4h14v-4" /></svg>
+                        Export
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      className="my-note-view"
+                      onClick={() => onOpenNote(note, material)}
+                      disabled={deletingId === note.noteId}
+                    >
+                      View Note â†’
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </main>
+      {noteToExport && <ExportNotesModal note={noteToExport} onClose={() => setNoteToExport(null)} />}
+    </div>
+  );
+}
+
+export default MyNotes;
+
+
+
+================================================
+FILE: src/components/lesson/summaryService.js
+================================================
+import { apiFetch } from "../../utils/api";
+
+const SUMMARY_DEADLINE_MS = 30_000;
+const AI_UNAVAILABLE_STATUSES = [502, 503, 504];
+
+const STOP_WORDS = new Set([
+    "about", "after", "also", "and", "are", "because",
+    "been", "before", "but", "can", "could", "does",
+    "each", "for", "from", "have", "into", "more",
+    "most", "not", "that", "the", "their", "there",
+    "these", "they", "this", "those", "was", "were",
+    "what", "when", "where", "which", "with", "your",
+    "you", "its", "will", "has", "had", "than", "then"
+  ]);
+  
+  function getSentences(text) {
+    return text
+      .replace(/\r\n/g, "\n")
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((sentence) => sentence.trim())
+      .filter(Boolean);
+  }
+  
+  function getKeywords(text) {
+    const words = text.toLowerCase().match(/[a-z]{3,}/g) || [];
+    const frequency = {};
+  
+    words.forEach((word) => {
+      if (!STOP_WORDS.has(word)) {
+        frequency[word] = (frequency[word] || 0) + 1;
+      }
+    });
+  
+    return Object.entries(frequency)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([word]) => word);
+  }
+  
+  export function generateDemoSummary(lesson) {
+    const content = lesson?.content?.trim();
+  
+    if (!content) {
+      throw new Error("No lesson content was provided.");
+    }
+  
+    const sentences = getSentences(content);
+    const keywords = getKeywords(content);
+  
+    const scored = sentences.map((sentence, index) => {
+      const words = new Set(
+        sentence.toLowerCase().match(/[a-z]{3,}/g) || []
+      );
+  
+      const score = keywords.reduce(
+        (total, keyword) =>
+          total + (words.has(keyword) ? 1 : 0),
+        0
+      );
+  
+      return { sentence, index, score };
+    });
+  
+    const ranked = [...scored].sort(
+      (a, b) => b.score - a.score || a.index - b.index
+    );
+  
+    const summary = ranked
+      .slice(0, 3)
+      .sort((a, b) => a.index - b.index)
+      .map((item) => item.sentence)
+      .join(" ");
+  
+    const keyPoints = ranked
+      .slice(0, 5)
+      .sort((a, b) => a.index - b.index)
+      .map((item) => item.sentence);
+  
+    return {
+      title: lesson.title || "Untitled Lesson",
+      summary,
+      keyPoints,
+      isDemo: true,
+    };
+  }
+  
+async function requestLessonDraft(lesson, signal) {
+  const response = await apiFetch("/note/api/generateDraft", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ materialId: lesson.materialId }),
+    signal,
+  });
+
+  if (AI_UNAVAILABLE_STATUSES.includes(response.status)) return null;
+  if (response.status === 401) throw new Error("Your session has expired. Please log in again.");
+  if (response.status === 403) throw new Error("You do not have permission to summarize this lesson.");
+  if (response.status === 404) throw new Error("This lesson is unavailable. Open one of your own saved lessons.");
+  if (response.status === 400) {
+    const error = await response.json().catch(() => null);
+    throw new Error(error?.message || "Check your lesson text before generating a summary.");
+  }
+  if (!response.ok) throw new Error("Unable to generate a summary. Please try again.");
+
+  const draft = await response.json();
+  if (
+    typeof draft?.summary !== "string" || !draft.summary.trim()
+    || !Array.isArray(draft.keyPoints) || draft.keyPoints.length === 0
+    || draft.keyPoints.some((point) => typeof point !== "string" || !point.trim())
+  ) {
+    return null;
+  }
+
+  return {
+    title: draft.title || lesson.title || "Untitled Lesson",
+    summary: draft.summary,
+    keyPoints: draft.keyPoints,
+    isDemo: false,
+  };
+}
+
+export async function getLessonSummary(lesson, signal) {
+  signal?.throwIfAborted();
+  if (!Number.isInteger(lesson?.materialId) || lesson.materialId <= 0) {
+    throw new Error("Save the lesson before generating a summary.");
+  }
+
+  const deadline = new AbortController();
+  const requestSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  const timer = setTimeout(() => deadline.abort(), SUMMARY_DEADLINE_MS);
+  // Also stop waiting if the API helper is still preparing the CSRF request.
+  let rejectOnAbort;
+  const cancellation = new Promise((_, reject) => {
+    rejectOnAbort = () => reject(requestSignal.reason);
+    requestSignal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+
+  try {
+    const draft = await Promise.race([requestLessonDraft(lesson, requestSignal), cancellation]);
+    requestSignal.throwIfAborted();
+    return draft ?? generateDemoSummary(lesson);
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (deadline.signal.aborted || error instanceof TypeError || error instanceof SyntaxError) {
+      return generateDemoSummary(lesson);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    requestSignal.removeEventListener("abort", rejectOnAbort);
+  }
+}
+
+
+
+================================================
+FILE: src/components/quiz/readme.md
+================================================
+# quizTemplates.json works
+quizTemplates.json is the base template for the quiz questions. We're currently static right now so it will only take hardcoded questions, but once AI Integration is implemented, the flow goes like:
+
+# Static (Current)
+finalizedNotes -> quizService.js -> read quizTemplates.json -> inject questions
+
+# Full AI
+finalizedNotes -> fetch('api/generate-quiz') -> LLM generates JSON -> Returns questions array
+
+# New Changes
+I'm trying to migrate quizTemplates over to the backend. The quizTemplates.json here is a temporary fallback
+
+
+================================================
+FILE: src/components/quiz/attemptService.jsx
+================================================
+import { apiFetch } from "../../utils/api";
+
+// Resolve the persisted quiz ID without modifying quiz generation.
+export async function resolveQuizId(noteId, questions) {
+  if (!noteId || !questions?.length) {
+    throw new Error("Missing note or quiz questions.");
+  }
+
+  if (questions.some(q => q.ephemeral || q.persisted === false)) {
+    throw new Error("Temporary quizzes cannot be saved as attempts.");
+  }
+
+  const response = await apiFetch(
+    `/quiz/api/getQuizzesByNote/${noteId}`
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve persisted quizzes.");
+  }
+
+  const quizzes = await response.json();
+  const questionIds = new Set(questions.map(q => q.id));
+
+  const matches = quizzes.filter(quiz => {
+    const savedQuestions = JSON.parse(quiz.questionsJson);
+    const savedIds = new Set(savedQuestions.map(q => q.id));
+
+    return (
+      savedQuestions.length === questions.length &&
+      questionIds.size === questions.length &&
+      savedIds.size === questionIds.size &&
+      [...questionIds].every(id => savedIds.has(id))
+    );
+  });
+
+  if (matches.length !== 1) {
+    throw new Error("Unable to uniquely identify the saved quiz.");
+  }
+
+  return matches[0].quizId;
+}
+
+// Submit an original attempt or retake.
+export async function submitAttempt(
+  quizId,
+  questions,
+  answers,
+  parentAttemptId = null
+) {
+  const payload = {
+    quizId,
+    parentAttemptId,
+    questionIds: questions.map(q => q.id),
+    answers: questions.map(q => ({
+      questionId: q.id,
+      selectedIndex: answers[q.id] ?? null,
+    })),
+  };
+
+  const response = await apiFetch("/attempt/api/submit", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Attempt submission failed (${response.status}).`);
+  }
+
+  return response.json();
+}
+
+// Retrieve an individual attempt result.
+export async function getAttemptResult(attemptId) {
+  const response = await apiFetch(
+    `/attempt/api/getResult/${attemptId}`
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve attempt result.");
+  }
+
+  return response.json();
+}
+
+// Retrieve persistent quiz history.
+export async function getQuizHistory(userId) {
+  const response = await apiFetch(
+    `/attempt/api/getResultsByUser/${userId}`
+  );
+
+  if (!response.ok) {
+    throw new Error("Failed to retrieve quiz history.");
+  }
+
+  return response.json();
+}
+
+
+================================================
+FILE: src/components/quiz/QuizAnswering.jsx
+================================================
+import React, { useState } from 'react';
+import './quizAnswering.css';
+
+export default function QuizAnswering({ questions, onSubmitQuiz }) {
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [selectedAnswers, setSelectedAnswers] = useState({});
+
+  const currentQuestion = questions[currentIndex];
+
+  const handleOptionSelect = (optionIndex) => {
+    setSelectedAnswers((prev) => ({
+      ...prev,
+      [currentQuestion.id]: optionIndex
+    }));
+  };
+
+  return (
+    <div className="answering-card">
+      <div className="answering-header">
+        <span>Question {currentIndex + 1} of {questions.length}</span>
+        <span>Topic: {currentQuestion.topic}</span>
+      </div>
+
+      <h3 className="question-title">{currentQuestion.question}</h3>
+
+      <div className="options-container">
+        {currentQuestion.options.map((option, idx) => {
+          const isSelected = selectedAnswers[currentQuestion.id] === idx;
+          return (
+            <button
+              key={idx}
+              onClick={() => handleOptionSelect(idx)}
+              className={`option-btn ${isSelected ? 'selected' : ''}`}
+            >
+              {option}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="nav-actions">
+        <button 
+          onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))} 
+          disabled={currentIndex === 0} 
+          className="btn-nav-back"
+        >
+          Back
+        </button>
+
+        {currentIndex === questions.length - 1 ? (
+          <button onClick={() => onSubmitQuiz(selectedAnswers)} className="btn-submit">
+            Submit Quiz
+          </button>
+        ) : (
+          <button onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))} className="btn-nav-next">
+            Next
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// import React, { useState } from 'react';
+
+// export default function QuizAnswering({ questions, onSubmitQuiz }) {
+//   const [currentIndex, setCurrentIndex] = useState(0);
+//   const [selectedAnswers, setSelectedAnswers] = useState({});
+
+//   const currentQuestion = questions[currentIndex];
+
+//   const handleOptionSelect = (optionIndex) => {
+//     setSelectedAnswers((prev) => ({
+//       ...prev,
+//       [currentQuestion.id]: optionIndex
+//     }));
+//   };
+
+//   return (
+//     <div style={{ padding: '24px', border: '1px solid #E5E7EB', borderRadius: '12px', maxWidth: '520px', margin: '20px auto', backgroundColor: '#FFFFFF', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)' }}>
+//       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', color: '#6B7280', fontSize: '14px' }}>
+//         <span>Question {currentIndex + 1} of {questions.length}</span>
+//         <span>Topic: {currentQuestion.topic}</span>
+//       </div>
+
+//       <h3 style={{ marginBottom: '20px', color: '#111827', fontSize: '18px' }}>{currentQuestion.question}</h3>
+
+//       <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '24px' }}>
+//         {currentQuestion.options.map((option, idx) => {
+//           const isSelected = selectedAnswers[currentQuestion.id] === idx;
+//           return (
+//             <button
+//               key={idx}
+//               onClick={() => handleOptionSelect(idx)}
+//               style={{
+//                 padding: '12px 16px',
+//                 textAlign: 'left',
+//                 border: isSelected ? '2px solid #4F46E5' : '1px solid #E5E7EB',
+//                 backgroundColor: isSelected ? '#EEF2FF' : '#FFFFFF',
+//                 borderRadius: '8px',
+//                 cursor: 'pointer',
+//                 fontWeight: isSelected ? '600' : '400',
+//                 color: isSelected ? '#4338CA' : '#374151'
+//               }}
+//             >
+//               {option}
+//             </button>
+//           );
+//         })}
+//       </div>
+
+//       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+//         <button 
+//           onClick={() => setCurrentIndex((prev) => Math.max(0, prev - 1))} 
+//           disabled={currentIndex === 0} 
+//           style={{ padding: '10px 18px', borderRadius: '6px', border: '1px solid #D1D5DB', backgroundColor: '#F9FAFB', cursor: currentIndex === 0 ? 'not-allowed' : 'pointer' }}
+//         >
+//           Back
+//         </button>
+
+//         {currentIndex === questions.length - 1 ? (
+//           <button 
+//             onClick={() => onSubmitQuiz(selectedAnswers)} 
+//             style={{ padding: '10px 18px', backgroundColor: '#10B981', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
+//           >
+//             Submit Quiz
+//           </button>
+//         ) : (
+//           <button 
+//             onClick={() => setCurrentIndex((prev) => Math.min(questions.length - 1, prev + 1))} 
+//             style={{ padding: '10px 18px', backgroundColor: '#4F46E5', color: '#FFFFFF', fontWeight: '600', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
+//           >
+//             Next
+//           </button>
+//         )}
+//       </div>
+//     </div>
+//   );
+// }
+
+
+================================================
+FILE: src/components/quiz/QuizGenerator.jsx
+================================================
+import { useEffect, useState } from 'react';
+import { generateQuizFromNotes } from './quizService';
+import './quizGenerator.css';
+
+const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+/**
+ * UI component allowing students to choose any saved note and trigger AI quiz generation.
+ */
+export default function QuizGenerator({
+  finalizedNotes,
+  noteId = null,
+  onQuizGenerated,
+  onBack,
+}) {
+  const [numQuestions, setNumQuestions] = useState(5);
+  const [questionType, setQuestionType] = useState('multiple-choice');
+  const [isGenerating, setIsGenerating] = useState(false);
+
+  // Available notes fetched from the backend so the user can choose any note
+  const [availableNotes, setAvailableNotes] = useState([]);
+  const [selectedNoteId, setSelectedNoteId] = useState(noteId ?? '');
+  const [isLoadingNotes, setIsLoadingNotes] = useState(true);
+
+  // Single active status message
+  const [statusMessage, setStatusMessage] = useState('');
+  const [isErrorStatus, setIsErrorStatus] = useState(false);
+
+  // Fetch all owned notes + materials on mount so deleted/stale noteIds are never used
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadNotesAndMaterials() {
+      setIsLoadingNotes(true);
+      try {
+        const [notesRes, materialsRes] = await Promise.all([
+          fetch('/note/api/getAllNotes', { credentials: 'include' }),
+          fetch('/material/api/getAllMaterials', { credentials: 'include' }),
+        ]);
+
+        const notesData = notesRes.ok ? await notesRes.json() : [];
+        const materialsData = materialsRes.ok ? await materialsRes.json() : [];
+
+        // Map materialId -> material title so each note displays its lesson title
+        const titleByMaterialId = new Map(
+          materialsData.map((m) => [m.materialId ?? m.id, m.title])
+        );
+
+        const formattedNotes = notesData.map((n) => {
+          const id = n.noteId ?? n.id;
+          const matTitle = titleByMaterialId.get(n.materialId);
+          return {
+            noteId: id,
+            title: matTitle || `Note #${id}`,
+            summary: n.summary || '',
+            keyPoints: Array.isArray(n.keyPoints)
+              ? n.keyPoints
+              : typeof n.keyPoints === 'string'
+                ? n.keyPoints.split('\n').filter(Boolean)
+                : [],
+            isFinalized: Boolean(n.isFinalized),
+          };
+        });
+
+        if (!isMounted) return;
+
+        setAvailableNotes(formattedNotes);
+
+        // Keep passed noteId ONLY if it still exists in the database; otherwise pick the first available
+        const passedIdExists = formattedNotes.some(
+          (n) => String(n.noteId) === String(noteId)
+        );
+
+        if (passedIdExists) {
+          setSelectedNoteId(String(noteId));
+        } else if (formattedNotes.length > 0) {
+          setSelectedNoteId(String(formattedNotes[0].noteId));
+        } else {
+          setSelectedNoteId('');
+        }
+      } catch (err) {
+        if (!isMounted) return;
+        // Fallback if network fails while loading dropdown: keep passed noteId if present
+        setSelectedNoteId(noteId ? String(noteId) : '');
+      } finally {
+        if (isMounted) setIsLoadingNotes(false);
+      }
+    }
+
+    loadNotesAndMaterials();
+    return () => {
+      isMounted = false;
+    };
+  }, [noteId]);
+
+  // Resolve the currently chosen note object from the dropdown (or fallback to prop)
+  const activeNote = availableNotes.find(
+    (n) => String(n.noteId) === String(selectedNoteId)
+  );
+
+  const handleGenerate = async (e) => {
+    e.preventDefault();
+    setIsGenerating(true);
+    setIsErrorStatus(false);
+    setStatusMessage('Connecting to quiz generator...');
+
+    let hasFallbackStatus = false;
+
+    try {
+      // Build notes text from the selected dropdown item, or fallback to passed finalizedNotes prop
+      const notes = activeNote
+        ? [activeNote.summary, ...activeNote.keyPoints].filter(Boolean).join('\n')
+        : typeof finalizedNotes === 'string'
+          ? finalizedNotes
+          : [
+              finalizedNotes?.summary,
+              ...(finalizedNotes?.keyPoints || []),
+            ].filter(Boolean).join('\n');
+
+      const resolvedNoteId = activeNote ? Number(activeNote.noteId) : null;
+      const resolvedTitle = activeNote?.title || finalizedNotes?.title || 'Generated Quiz';
+
+      const questions = await generateQuizFromNotes(
+        {
+          noteId: resolvedNoteId,
+          title: resolvedTitle,
+          notes,
+          numQuestions,
+        },
+        (newStatus) => {
+          const isFallback = /reverting to template|template quiz|fallback/i.test(newStatus);
+          const isWarning = /took too long|unavailable|cannot reach|failed|error/i.test(newStatus);
+
+          if (isFallback) {
+            hasFallbackStatus = true;
+          }
+
+          setIsErrorStatus(isWarning || isFallback);
+          setStatusMessage(newStatus);
+        }
+      );
+
+      if (hasFallbackStatus) {
+        setStatusMessage('Gemini API is currently busy. Reverting to template quiz...');
+        await delay(6000);
+      } else {
+        setIsErrorStatus(false);
+        setStatusMessage('Quiz ready! Starting in 5 seconds...');
+        await delay(5000);
+      }
+
+      setIsGenerating(false);
+      onQuizGenerated(questions);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      setIsErrorStatus(true);
+      setStatusMessage(message);
+      await delay(5000);
+      setIsGenerating(false);
+    }
+  };
+
+  const hasNoNotes = !isLoadingNotes && availableNotes.length === 0 && !finalizedNotes;
+
+  return (
+    <div className="quiz-card">
+      <div className="quiz-card-header">
+        <h2>Generate Quiz from Notes</h2>
+        {onBack && (
+          <button onClick={onBack} className="btn-secondary">
+            Back to Notes
+          </button>
+        )}
+      </div>
+
+      {/* Source Material Selector */}
+      <div className="form-group">
+        <label className="form-label">Source Material:</label>
+        {isLoadingNotes ? (
+          <div className="source-preview">Loading saved notes...</div>
+        ) : availableNotes.length > 0 ? (
+          <select
+            value={selectedNoteId}
+            onChange={(e) => {
+              setSelectedNoteId(e.target.value);
+              setStatusMessage('');
+              setIsErrorStatus(false);
+            }}
+            disabled={isGenerating}
+            className="form-control"
+          >
+            {availableNotes.map((n) => (
+              <option key={n.noteId} value={String(n.noteId)}>
+                {n.title} {n.isFinalized ? '' : '(Draft)'}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="source-preview">
+            {finalizedNotes
+              ? (typeof finalizedNotes === 'string'
+                  ? finalizedNotes.slice(0, 100)
+                  : finalizedNotes.title || 'Using current lesson summary.')
+              : 'No saved notes found. Create and save a note first.'}
+          </div>
+        )}
+      </div>
+
+      {/* Single dynamic status line */}
+      {statusMessage && (
+        <div className="quiz-status-feed" role="status" aria-live="polite">
+          <p className={isErrorStatus ? 'status-fail' : 'status-step'}>
+            {statusMessage}
+          </p>
+        </div>
+      )}
+
+      <div className="form-group">
+        <label className="form-label">Number of Questions (1 - 10):</label>
+        <input
+          type="number"
+          min={1}
+          max={10}
+          value={numQuestions}
+          onChange={(e) => setNumQuestions(Math.max(1, Math.min(10, Number(e.target.value))))}
+          disabled={isGenerating}
+          className="form-control"
+        />
+      </div>
+
+      <div className="form-group">
+        <label className="form-label">Question Type</label>
+        <select
+          value={questionType}
+          onChange={(e) => setQuestionType(e.target.value)}
+          disabled={isGenerating}
+          className="form-control"
+        >
+          <option value="multiple-choice">Multiple Choice</option>
+          <option value="true-false">True / False</option>
+          <option value="mixed">Mixed Types</option>
+        </select>
+      </div>
+
+      <button
+        onClick={handleGenerate}
+        disabled={isGenerating || isLoadingNotes || hasNoNotes}
+        className="btn-primary"
+      >
+        {isGenerating
+          ? 'Processing Notes with AI...'
+          : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
+      </button>
+
+      <p style={{ marginTop: '12px', fontSize: '0.85rem', opacity: 0.75, textAlign: 'center' }}>
+        Questions are AI-generated based on the given notes. The AI may get it wrong.
+      </p>
+    </div>
+  );
+}
+
+
+================================================
+FILE: src/components/quiz/quizService.js
+================================================
+import { apiFetch } from "../../utils/api";
+import quizTemplates from "./quizTemplates.json";
+
+class QuizAuthorizationError extends Error {}
+
+export async function generateQuizWithProgress(payload, onStatus = () => {}) {
+  try {
+    const response = await apiFetch("/quiz/api/generate-stream", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+      let serverMessage = `Server returned HTTP ${response.status}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.message || errBody?.error) {
+          serverMessage = errBody.message || errBody.error;
+        }
+      } catch {
+        const rawText = await response.text().catch(() => '');
+        if (rawText) serverMessage = rawText;
+      }
+      throw new Error(serverMessage);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    let currentEvent = "message";
+    let generatedQuestions = null;
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+
+      for (const line of lines) {
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          const data = line.slice(5).trim();
+          if (!data) continue;
+
+          if (currentEvent === "status") {
+            onStatus(data);
+          } else if (currentEvent === "complete") {
+            generatedQuestions = JSON.parse(data);
+          } else if (currentEvent === "error") {
+            throw new Error(data);
+          }
+        } else if (line === "") {
+          currentEvent = "message";
+        }
+      }
+    }
+
+    if (generatedQuestions && generatedQuestions.length > 0) {
+      return generatedQuestions;
+    }
+    throw new Error("Stream ended without quiz questions.");
+  } catch (err) {
+    if (err instanceof QuizAuthorizationError) throw err;
+    console.warn("Streaming quiz generation failed, falling back to local template:", err);
+    onStatus("Server connection failed! Falling back to local quiz template...");
+    return buildClientTemplateFallback(payload.notes, payload.numQuestions || 5);
+  }
+}
+
+export function generateQuizFromNotes(payload, onStatus) {
+  return generateQuizWithProgress(payload, onStatus);
+}
+
+function buildClientTemplateFallback(notes, count) {
+  const snippet = (notes || "your study notes").trim().slice(0, 70);
+  return Array.from({ length: count }, (_, i) => {
+    const tpl = quizTemplates[i % quizTemplates.length];
+    return {
+      id: i + 1,
+      ephemeral: true,
+      persisted: false,
+      topic: tpl.topic,
+      question: tpl.questionTemplate.replace("{snippet}", `"${snippet}..."`),
+      options: [...tpl.options],
+      correctAnswer: tpl.correctAnswer ?? 0,
+    };
+  });
+}
+
+
+
+================================================
+FILE: src/components/quiz/quizTemplates.json
+================================================
+[
+  {
+    "topic": "Core Lesson Concept",
+    "questionTemplate": "Based on your notes: {snippet}, what is the primary focus of this section?",
+    "options": [
+      "Primary concept outlined in the lesson summary",
+      "An unrelated peripheral detail",
+      "Historical background context",
+      "None of the above"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Key Takeaways",
+    "questionTemplate": "Which statement best aligns with the main takeaway in: {snippet}?",
+    "options": [
+      "The primary topic details captured during note finalization",
+      "Contradictory assumptions not mentioned in notes",
+      "External reference material",
+      "Deprecated specification guidelines"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Summary Synthesis",
+    "questionTemplate": "True or False: The section {snippet} highlights a critical study requirement.",
+    "options": [
+      "True",
+      "False"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Practical Application",
+    "questionTemplate": "How should the concepts discussed in {snippet} be applied?",
+    "options": [
+      "Follow the structured process outlined in the study notes",
+      "Bypass validation steps entirely",
+      "Apply outdated legacy methods",
+      "Disregard core architectural principles"
+    ],
+    "correctAnswer": 0
+  },
+  {
+    "topic": "Detailed Analysis",
+    "questionTemplate": "What detail is emphasized in the passage: {snippet}?",
+    "options": [
+      "Specific key facts and relationships within the topic",
+      "Irrelevant background noise",
+      "Unverified third-party assumptions",
+      "Formatting syntax error warnings"
+    ],
+    "correctAnswer": 0
+  }
+]
+
+
+================================================
+FILE: src/components/quiz/weakTopicService.jsx
+================================================
+
+import { apiFetch } from "../../utils/api";
+
+//Persistent weak topic  retrieval
+export async function getWeakTopics(userId) {
+  const response = await apiFetch(
+    `/weak-topic/api/user/${userId}`
+  );
+
+  if (!response.ok) {
+    throw new Error(
+      `Failed to retrieve weak topics (${response.status}).`
+    );
+  }
+
+  return response.json();
+}
+
+
+
+================================================
+FILE: src/components/results/AnswerReview.jsx
+================================================
+
+export default function AnswerReview({ items = [] }) {
+  return (
+    <section
+      className="results-section"
+      aria-labelledby="review-heading"
+    >
+      <h2 id="review-heading">Answer Review</h2>
+
+      {items.length === 0 ? (
+        <p>No answers to review.</p>
+      ) : (
+        <ol className="answer-list">
+          {items.map((item) => {
+            // Convert numeric indices into readable answers.
+            const selectedAnswer =
+              item.selectedAnswer == null
+                ? "Not answered"
+                : item.options?.[item.selectedAnswer] ?? "Invalid answer";
+
+            const correctAnswer =
+              item.options?.[item.correctAnswer] ?? "Unknown";
+
+            const topic = item.topic?.trim();
+            const reviewTopic = topic ? ` Review the topic: ${topic}.` : "";
+            const feedback = item.selectedAnswer == null
+              ? `You skipped this question. The correct answer is ${correctAnswer}.${reviewTopic}`
+              : item.isCorrect
+                ? `Well done! You selected the correct answer.${topic ? ` Keep practicing ${topic}.` : ""}`
+                : `Your selected answer is incorrect. The correct answer is ${correctAnswer}.${reviewTopic}`;
+
+            return (
+              <li key={item.id}>
+                <p>
+                  <strong>{item.question}</strong>
+                </p>
+
+                <p>Your answer: {selectedAnswer}</p>
+
+                <p>Correct answer: {correctAnswer}</p>
+
+                <p>
+                  Status: {item.selectedAnswer == null ? "Unanswered" : item.isCorrect ? "Correct" : "Incorrect"}
+                </p>
+
+                <p><strong>Feedback:</strong> {feedback}</p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+
+
+================================================
+FILE: src/components/results/ScoreSummary.jsx
+================================================
+export default function ScoreSummary({ correct, total, percentage }) {
+  return (
+    <section className="results-section" aria-labelledby="score-heading">
+      <h2 id="score-heading">Score Summary</h2>
+      <p><strong>{correct}</strong> out of <strong>{total}</strong> correct</p>
+      <p>Score: <strong>{percentage}%</strong></p>
+    </section>
+  );
+}
+
+
+
+================================================
+FILE: src/components/results/WeakTopics.jsx
+================================================
+export default function WeakTopics({ topics }) {
+  return (
+    <section className="results-section" aria-labelledby="weak-heading">
+      <h2 id="weak-heading">Topics to Review</h2>
+      {topics.length === 0 ? (
+        <p>No weak topics identified.</p>
+      ) : (
+        <ul>{topics.map((topic) => <li key={topic}>{topic}</li>)}</ul>
+      )}
+    </section>
+  );
+}
+
+
+
+================================================
+FILE: src/pages/ResultsPage.jsx
+================================================
+
+import { useState } from 'react';
+import ScoreSummary from '../components/results/ScoreSummary';
+import WeakTopics from '../components/results/WeakTopics';
+import AnswerReview from '../components/results/AnswerReview';
+import { identifyWeakTopics } from '../utils/weakTopics';
+import {
+  gradeQuiz,
+  formatAttemptResult,
+} from '../utils/scoring';
+import {
+  exportQuizPDF,
+  exportQuizTXT,
+} from '../utils/quizExport';
+import './ResultsPage.css';
+
+// Temporary preview data.
+const sampleQuestions = [
+  {
+    id: 1,
+    topic: 'Variables',
+    question: 'Which keyword declares a block-scoped variable?',
+    options: ['var', 'let', 'print'],
+    correctAnswer: 1,
+  },
+  {
+    id: 2,
+    topic: 'Functions',
+    question: 'Which keyword declares a function?',
+    options: ['function', 'const', 'return'],
+    correctAnswer: 0,
+  },
+  {
+    id: 3,
+    topic: 'Variables',
+    question: 'Which keyword declares a constant?',
+    options: ['let', 'const', 'var'],
+    correctAnswer: 1,
+  },
+];
+
+const sampleAnswers = {
+  1: 1,
+  2: 2,
+  3: 2,
+};
+
+export default function ResultsPage({
+  questions = sampleQuestions,
+  answers = sampleAnswers,
+  attemptResult = null,
+  onRetakeWeak,
+  onNewLesson,
+  isTargetedRetake = false,
+  lessonTitle = '',
+}) {
+  const [exportError, setExportError] = useState('');
+
+  // J5: Use persisted backend results when available.
+  // Temporary quizzes retain local grading.
+  const {
+    results: review,
+    total,
+    correctCount: correct,
+    percentage,
+  } = attemptResult
+    ? formatAttemptResult(questions, attemptResult)
+    : gradeQuiz(questions, answers);
+
+  // J3: Identify topics with incorrect answers.
+  const weakTopics = identifyWeakTopics(review);
+
+  const isPreview =
+    !attemptResult &&
+    questions === sampleQuestions &&
+    answers === sampleAnswers;
+
+  // J9: Quiz export.
+  const canExport = !isPreview && questions.length > 0;
+
+  const quizTitle = isTargetedRetake
+    ? `${lessonTitle || 'Practice Quiz'} - Weak Topic Practice`
+    : lessonTitle || 'Practice Quiz';
+
+  function handleExport(format) {
+    if (!canExport) return;
+
+    setExportError('');
+
+    try {
+      if (format === 'pdf') {
+        exportQuizPDF(review, quizTitle);
+      } else if (format === 'txt') {
+        exportQuizTXT(review, quizTitle);
+      }
+    } catch (error) {
+      console.error('J9 - Quiz export failed:', error);
+
+      setExportError(
+        'Unable to export the quiz. Please try again.'
+      );
+    }
+  }
+
+  return (
+    <main className="results-page">
+      <header>
+        <h1>
+          {isTargetedRetake
+            ? "Weak Topic Practice Results"
+            : "Quiz Results"}
+        </h1>
+
+        <p>
+          Review your score and see which topics need more practice.
+        </p>
+
+        {isPreview && (
+          <p className="sample-label">
+            Sample data â€” layout preview only
+          </p>
+        )}
+      </header>
+
+      <ScoreSummary
+        correct={correct}
+        total={total}
+        percentage={percentage}
+      />
+
+      <WeakTopics topics={weakTopics} />
+
+      <AnswerReview items={review} />
+
+      {/* J9: Quiz export section */}
+      {!isPreview && (
+        <section className="results-section quiz-export-section">
+          <h2>Export Quiz</h2>
+
+          <p>
+            Download your quiz with an answer key for offline study.
+          </p>
+
+          <div className="quiz-export-actions">
+            <button
+              type="button"
+              onClick={() => handleExport('pdf')}
+              disabled={!canExport}
+            >
+              Export PDF
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleExport('txt')}
+              disabled={!canExport}
+            >
+              Export TXT
+            </button>
+          </div>
+
+          {exportError && (
+            <p className="quiz-export-error" role="alert">
+              {exportError}
+            </p>
+          )}
+        </section>
+      )}
+
+      <div className="results-actions">
+        <button
+          type="button"
+          onClick={() => onRetakeWeak?.(weakTopics)}
+          disabled={!onRetakeWeak || weakTopics.length === 0}
+        >
+          Practice Weak Topics
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNewLesson?.()}
+          disabled={!onNewLesson}
+        >
+          New Lesson
+        </button>
+      </div>
+    </main>
+  );
+}
+
+
+
+================================================
+FILE: src/utils/api.js
+================================================
+function readCookie(name) {
+  return document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
+export async function apiFetch(url, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const headers = new Headers(options.headers || {});
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    let csrfToken = readCookie("XSRF-TOKEN");
+    if (!csrfToken) {
+      const response = await fetch("/api/auth/csrf", { credentials: "include" });
+      if (!response.ok) {
+        throw new Error(`Unable to initialize CSRF protection (HTTP ${response.status}).`);
+      }
+      csrfToken = readCookie("XSRF-TOKEN") || (await response.json()).token;
+    }
+    if (!csrfToken) throw new Error("Unable to initialize CSRF protection: token was not returned.");
+    headers.set("X-XSRF-TOKEN", decodeURIComponent(csrfToken));
+  }
+  const response = await fetch(url, { ...options, method, headers, credentials: "include" });
+  // Auth endpoints use 401 for expected states too (for example, an anonymous
+  // startup session check or invalid credentials). Only protected API failures
+  // should be treated as an expired authenticated session.
+  if (response.status === 401 && !url.startsWith("/api/auth/")) {
+    window.dispatchEvent(new CustomEvent("insaight:session-expired"));
+  }
+  return response;
+}
+
+
+
+================================================
+FILE: src/utils/lessonImport.js
+================================================
+export const LESSON_IMPORT_ACCEPT = ".txt,.pdf";
+
+const MAX_IMPORT_BYTES = 10_000_000;
+const IMPORT_EXTENSION = /\.(txt|pdf)$/i;
+
+export function getLessonImportError(files) {
+  const [file] = files;
+  if (files.length > 1) return "Choose one file at a time.";
+  if (!IMPORT_EXTENSION.test(file.name)) return "Choose a .TXT or .PDF file.";
+  if (file.size > MAX_IMPORT_BYTES) return "This file is larger than 10 MB. Choose a smaller file.";
+  if (file.size === 0) return "This file is empty. Choose a file that contains lesson text.";
+  return "";
+}
+
+async function readPdfText(file, signal) {
+  const [pdfjs, { default: workerUrl }, buffer] = await Promise.all([
+    import("pdfjs-dist"),
+    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
+    file.arrayBuffer(),
+  ]);
+  signal.throwIfAborted();
+
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
+  const cancel = () => {
+    void task.destroy().catch(() => {});
+  };
+  signal.addEventListener("abort", cancel, { once: true });
+
+  try {
+    const pdf = await task.promise;
+    const pages = [];
+    for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      signal.throwIfAborted();
+      const page = await pdf.getPage(pageNumber);
+      const { items } = await page.getTextContent();
+      const pageText = items
+        .map((item) => item.str === undefined ? "" : item.str + (item.hasEOL ? "\n" : ""))
+        .join("")
+        .trim();
+      if (pageText) pages.push(pageText);
+    }
+    return pages.join("\n\n");
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    if (!signal.aborted) await task.destroy();
+  }
+}
+
+export async function readLessonFile(file, signal) {
+  const isPdf = /\.pdf$/i.test(file.name);
+  let content;
+  try {
+    content = isPdf ? await readPdfText(file, signal) : await file.text();
+  } catch (error) {
+    signal.throwIfAborted();
+    const message = error.name === "PasswordException"
+      ? "This PDF is password-protected. Choose an unlocked copy."
+      : `Could not read this ${isPdf ? "PDF" : "TXT"} file. Try another file.`;
+    throw new Error(message, { cause: error });
+  }
+
+  signal.throwIfAborted();
+  if (!content.trim()) {
+    throw new Error(isPdf
+      ? "This PDF has no extractable text. Scanned and image-only PDFs are unsupported."
+      : "This TXT file contains no lesson text.");
+  }
+
+  return { title: file.name.replace(IMPORT_EXTENSION, "").trim(), content };
+}
+
+
+
+================================================
+FILE: src/utils/quizExport.js
+================================================
+
+import { jsPDF } from 'jspdf';
+
+function getFilename(title, extension) {
+  const safeTitle = title
+    .replace(/[^a-zA-Z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '_')
+    .toLowerCase();
+
+  return `${safeTitle || 'insaight'}_quiz.${extension}`;
+}
+
+function getOptionLetter(index) {
+  return String.fromCharCode(65 + index);
+}
+
+export function buildQuizContent(
+  questions,
+  title = 'Practice Quiz'
+) {
+  if (!Array.isArray(questions) || questions.length === 0) {
+    throw new Error('No quiz questions available for export.');
+  }
+
+  const lines = [
+    'InsAIght',
+    title,
+    `Total Questions: ${questions.length}`,
+    '',
+    'QUESTIONS',
+    '',
+  ];
+
+  questions.forEach((question, index) => {
+    lines.push(`${index + 1}. ${question.question}`);
+
+    question.options.forEach((option, optionIndex) => {
+      lines.push(
+        `   ${getOptionLetter(optionIndex)}. ${option}`
+      );
+    });
+
+    lines.push('');
+  });
+
+  lines.push('ANSWER KEY', '');
+
+  questions.forEach((question, index) => {
+    const correctIndex = question.correctAnswer;
+    const correctOption = question.options[correctIndex];
+
+    if (
+      !Number.isInteger(correctIndex) ||
+      correctIndex < 0 ||
+      correctIndex >= question.options.length
+    ) {
+      lines.push(`${index + 1}. Answer unavailable`);
+      return;
+    }
+
+    lines.push(
+      `${index + 1}. ${getOptionLetter(correctIndex)} - ${correctOption}`
+    );
+  });
+
+  return lines;
+}
+
+export function exportQuizTXT(
+  questions,
+  title = 'Practice Quiz'
+) {
+  const content = buildQuizContent(questions, title).join('\n');
+
+  const blob = new Blob([content], {
+    type: 'text/plain;charset=utf-8',
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = getFilename(title, 'txt');
+
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function exportQuizPDF(
+  questions,
+  title = 'Practice Quiz'
+) {
+  const content = buildQuizContent(questions, title);
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+
+  const margin = 15;
+  const contentWidth = pageWidth - margin * 2;
+  const lineHeight = 6;
+
+  let y = margin;
+
+  function ensureSpace(height) {
+    if (y + height > pageHeight - margin - 8) {
+      doc.addPage();
+      y = margin;
+    }
+  }
+
+  content.forEach((line, index) => {
+    if (line === '') {
+      y += 3;
+      return;
+    }
+
+    if (line === 'ANSWER KEY') {
+      doc.addPage();
+      y = margin;
+    }
+
+    if (index === 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(20);
+    } else if (index === 1) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(15);
+    } else if (
+      line === 'QUESTIONS' ||
+      line === 'ANSWER KEY'
+    ) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(13);
+    } else {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+    }
+
+    const wrappedLines = doc.splitTextToSize(
+      line,
+      contentWidth
+    );
+
+    wrappedLines.forEach((wrappedLine) => {
+      ensureSpace(lineHeight);
+      doc.text(wrappedLine, margin, y);
+      y += lineHeight;
+    });
+
+    if (index === 0 || index === 1) {
+      y += 3;
+    }
+  });
+
+  const totalPages = doc.getNumberOfPages();
+
+  for (let page = 1; page <= totalPages; page++) {
+    doc.setPage(page);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+
+    doc.text(
+      `Page ${page} of ${totalPages}`,
+      pageWidth / 2,
+      pageHeight - 8,
+      { align: 'center' }
+    );
+  }
+
+  doc.save(getFilename(title, 'pdf'));
+}
+
+
+
+================================================
+FILE: src/utils/scoring.js
+================================================
+/**
+ * Calculates quiz scores from submitted answers.
+ * Used for temporary quizzes and local previews.
+ */
+export function gradeQuiz(questions = [], answers = {}) {
+  const results = questions.map((question) => {
+    const selectedAnswer = answers[question.id] ?? null;
+
+    const isCorrect =
+      selectedAnswer !== null &&
+      selectedAnswer === question.correctAnswer;
+
+    return {
+      ...question,
+      selectedAnswer,
+      isCorrect,
+    };
+  });
+
+  const total = results.length;
+
+  const correctCount = results.filter(
+    (result) => result.isCorrect
+  ).length;
+
+  const incorrectCount = total - correctCount;
+
+  const percentage =
+    total > 0
+      ? Math.round((correctCount / total) * 100)
+      : 0;
+
+  return {
+    results,
+    total,
+    correctCount,
+    incorrectCount,
+    percentage,
+  };
+}
+
+//Converts persisted backend results into the
+//format required by the existing Results page.
+ 
+export function formatAttemptResult(
+  questions = [],
+  attemptResult
+) {
+  const questionsById = new Map(
+    questions.map((question) => [question.id, question])
+  );
+
+  const results = attemptResult.answers.map((answer) => {
+    const question = questionsById.get(answer.questionId);
+
+    return {
+      ...question,
+      id: answer.questionId,
+      topic: answer.topic ?? question?.topic,
+      question: question?.question ?? "Question unavailable",
+      options: question?.options ?? [],
+      selectedAnswer: answer.submittedAnswer,
+      correctAnswer: answer.correctAnswer,
+      isCorrect: answer.correct,
+    };
+  });
+
+  return {
+    results,
+    total: attemptResult.totalQuestions,
+    correctCount: attemptResult.totalCorrect,
+    incorrectCount:
+      attemptResult.totalQuestions -
+      attemptResult.totalCorrect,
+    percentage: attemptResult.score,
+  };
+}
+
+//Convert persisted attempts into dashboard history
+export function formatQuizHistory(attempts = []) {
+  return [...attempts]
+    .sort((a, b) =>
+      new Date(a.completedAt) - new Date(b.completedAt)
+      || a.attemptId - b.attemptId
+    )
+    .map((attempt) => ({
+      ...formatAttemptResult([], attempt),
+      attemptId: attempt.attemptId,
+      quizId: attempt.quizId,
+      attemptType: attempt.attemptType,
+      parentAttemptId: attempt.parentAttemptId,
+      completedAt: attempt.completedAt,
+    }));
+}
+
+
+================================================
+FILE: src/utils/testscoring.js
+================================================
+
+import { gradeQuiz } from "./scoring.js";
+
+const questions = [
+  {
+    id: 1,
+    topic: "Core Lesson Concept",
+    question: "What is the primary focus?",
+    options: ["Main concept", "Unrelated detail"],
+    correctAnswer: 0,
+  },
+  {
+    id: 2,
+    topic: "Key Takeaways",
+    question: "Which answer is correct?",
+    options: ["Correct answer", "Wrong answer"],
+    correctAnswer: 0,
+  },
+  {
+    id: 3,
+    topic: "Summary Synthesis",
+    question: "True or False?",
+    options: ["True", "False"],
+    correctAnswer: 0,
+  },
+];
+
+const answers = {
+  1: 0, // Correct
+  2: 1, // Incorrect
+  3: 0, // Correct
+};
+
+const result = gradeQuiz(questions, answers);
+
+console.log("Quiz Results:", result);
+
+console.assert(result.total === 3);
+console.assert(result.correctCount === 2);
+console.assert(result.incorrectCount === 1);
+console.assert(result.percentage === 67);
+
+
+
+================================================
+FILE: src/utils/weakTopics.js
+================================================
+
+/**
+ * J3: Identify topics from incorrectly answered questions.
+ */
+export function identifyWeakTopics(results = []) {
+  return [
+    ...new Set(
+      results
+        .filter((item) => !item.isCorrect)
+        .map((item) => item.topic)
+        .filter(Boolean)
+    ),
+  ];
+}
+
+
