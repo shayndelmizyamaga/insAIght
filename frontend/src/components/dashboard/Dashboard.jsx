@@ -113,15 +113,30 @@ function QuickUpload({ onUseMaterial }) {
   );
 }
 
-function LearningProgress({ history }) {
+function LearningProgress({ history = [] }) {
+  const [activeIndex, setActiveIndex] = useState(null);
   const latest = history.at(-1);
-  const scores = history.slice(-12).map((attempt) => attempt.percentage);
-  const points = scores.map((score, index) => ({
-    x: scores.length === 1 ? 288 : 5 + index * 283 / (scores.length - 1),
-    y: 85 - score * 0.78,
+  const recentAttempts = history.slice(-12);
+  const startIndex = history.length - recentAttempts.length;
+  const points = recentAttempts.map((attempt, index) => ({
+    ...attempt,
+    number: startIndex + index + 1,
+    x: recentAttempts.length === 1 ? 168 : 36 + index * 264 / (recentAttempts.length - 1),
+    y: 130 - attempt.percentage * 1.15,
   }));
   const line = points.map(({ x, y }) => `${x},${y}`).join(" ");
   const last = points.at(-1);
+  const active = points[activeIndex] ?? null;
+
+  function formatDate(value) {
+    if (!value) return "Date unavailable";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "Date unavailable";
+    return date.toLocaleString("en-US", {
+      month: "short", day: "numeric", year: "numeric",
+      hour: "numeric", minute: "2-digit",
+    });
+  }
 
   return (
     <section className="dashboard-learning">
@@ -132,16 +147,61 @@ function LearningProgress({ history }) {
             <strong>{latest.percentage}%</strong>
             <p>Latest quiz score</p>
           </div>
-          <svg className="dashboard-chart" viewBox="0 0 294 95" role="img" aria-label={`Quiz scores in order: ${scores.map((score) => `${score}%`).join(", ")}`}>
-            <path className="dashboard-chart-grid" d="M5 20H288 M5 42H288 M5 63H288 M5 85H288" />
-            {points.length > 1 && (
-              <>
-                <polygon className="dashboard-chart-area" points={`${points[0].x},85 ${line} ${last.x},85`} />
-                <polyline className="dashboard-chart-line" points={line} />
-              </>
+          <p className="dashboard-chart-caption">
+            Last {recentAttempts.length} completed {recentAttempts.length === 1 ? "attempt" : "attempts"}
+          </p>
+          <div className="dashboard-chart-wrapper" onMouseLeave={() => setActiveIndex(null)}>
+            <svg className="dashboard-chart" viewBox="0 0 320 165" role="group" aria-label="Interactive quiz performance chart">
+              {[0, 25, 50, 75, 100].map((value) => {
+                const y = 130 - value * 1.15;
+                return (
+                  <g key={value}>
+                    <line className="dashboard-chart-grid" x1="36" x2="300" y1={y} y2={y} />
+                    <text className="dashboard-chart-axis" x="29" y={y + 3} textAnchor="end">{value}%</text>
+                  </g>
+                );
+              })}
+              {points.length > 1 && (
+                <>
+                  <polygon className="dashboard-chart-area" points={`${points[0].x},130 ${line} ${last.x},130`} />
+                  <polyline className="dashboard-chart-line" points={line} />
+                </>
+              )}
+              {active && <line className="dashboard-chart-guide" x1={active.x} x2={active.x} y1="15" y2="130" />}
+              {points.map((point, index) => (
+                <g key={point.attemptId ?? index}>
+                  <circle className={`dashboard-chart-dot ${activeIndex === index ? "is-active" : ""}`} cx={point.x} cy={point.y} r={activeIndex === index ? 5 : 3.5} />
+                  <circle className="dashboard-chart-hitbox" cx={point.x} cy={point.y} r="11" tabIndex={0} role="button"
+                    aria-label={`Attempt ${point.number}: ${point.percentage}%`}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onFocus={() => setActiveIndex(index)}
+                    onBlur={() => setActiveIndex(null)}
+                    onClick={() => setActiveIndex(index)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        setActiveIndex(index);
+                      }
+                      if (event.key === "Escape") setActiveIndex(null);
+                    }}
+                  />
+                  <text className="dashboard-chart-axis" x={point.x} y="145" textAnchor="middle">{point.number}</text>
+                </g>
+              ))}
+              <text className="dashboard-chart-axis" x="168" y="161" textAnchor="middle">Quiz attempt</text>
+            </svg>
+            {active && (
+              <div className="dashboard-chart-tooltip" role="status">
+                <div className="dashboard-tooltip-heading">
+                  <span>Attempt {active.number}</span>
+                  <strong>{active.percentage}%</strong>
+                </div>
+                <span>{active.attemptType === "RETAKE" ? "Targeted retake" : active.attemptType === "ORIGINAL" ? "Original quiz" : "Quiz attempt"}</span>
+                <small>{formatDate(active.completedAt)}</small>
+              </div>
             )}
-            <circle className="dashboard-chart-dot" cx={last.x} cy={last.y} r="4.5" />
-          </svg>
+          </div>
+          <p className="dashboard-chart-hint">Hover or tap a point to view attempt details.</p>
         </>
       ) : <p className="dashboard-empty">Finish a quiz to see your score and track your progress here.</p>}
     </section>
