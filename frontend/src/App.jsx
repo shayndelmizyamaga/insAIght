@@ -643,6 +643,7 @@ function App() {
           <QuizAnswering
             key={isTargetedRetake ? `targeted-retake-${parentAttemptId ?? "local"}` : "normal-quiz"}
             questions={quizQuestions}
+            isSubmitting={isSubmittingAttempt}
             onSubmitQuiz={handleQuizSubmitted}
           />
         )}
