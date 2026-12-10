@@ -925,3 +925,36 @@
 .dashboard-resolution progress::-webkit-progress-bar { background: var(--dashboard-focus); border-radius: 12px; }
 .dashboard-resolution progress::-webkit-progress-value { background: var(--dashboard-sage); border-radius: 12px; }
 .dashboard-resolution progress::-moz-progress-bar { background: var(--dashboard-sage); border-radius: 12px; }
+
+/* Learning Progress enhancements */
+.dashboard-learning { position: relative; }
+.dashboard-learning .dashboard-latest { margin-top: 16px; padding-top: 0; }
+.dashboard .dashboard-chart-caption { margin-top: 12px; font-size: 11px; color: var(--dashboard-muted); }
+.dashboard-chart-wrapper { position: relative; width: 100%; min-width: 0; margin-top: 12px; }
+.dashboard-learning .dashboard-chart { display: block; width: 100%; height: auto; max-height: none; margin: 0; overflow: visible; }
+.dashboard-chart-axis { fill: var(--dashboard-muted); font-family: inherit; font-size: 9px; }
+.dashboard-chart-grid { stroke: var(--dashboard-ink); stroke-width: 0.8; stroke-dasharray: 4 4; opacity: 0.15; }
+.dashboard-chart-line { fill: none; stroke: var(--dashboard-sage); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.dashboard-chart-dot { fill: var(--dashboard-olive); stroke: var(--dashboard-surface); stroke-width: 1.5; pointer-events: none; }
+.dashboard-chart-dot.is-active { stroke: var(--dashboard-olive); stroke-width: 2; fill: var(--dashboard-surface); }
+.dashboard-chart-hitbox { fill: transparent; cursor: pointer; outline: none; }
+.dashboard-chart-hitbox:focus-visible { stroke: var(--dashboard-olive); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.dashboard-chart-guide { stroke: var(--dashboard-sage); stroke-width: 1; stroke-dasharray: 4 3; pointer-events: none; }
+.dashboard-chart-tooltip {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -85%);
+  display: flex; flex-direction: column; gap: 5px;
+  width: max-content; max-width: 100%; min-width: 135px; padding: 10px 12px;
+  background: var(--dashboard-surface); color: var(--dashboard-ink);
+  border: 1px solid var(--dashboard-sage); border-radius: 10px;
+  box-shadow: 0 5px 16px rgb(0 0 0 / 15%); font-size: 11px; z-index: 20; pointer-events: none;
+}
+.dashboard-tooltip-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.dashboard-tooltip-heading strong { color: var(--dashboard-olive); font-size: 18px; }
+.dashboard-chart-tooltip small { color: var(--dashboard-muted); font-size: 10px; }
+.dashboard .dashboard-chart-hint { margin-top: 10px; color: var(--dashboard-muted); font-size: 10px; text-align: center; }
+[data-theme="dark"] .dashboard-chart-tooltip { box-shadow: 0 5px 16px rgb(0 0 0 / 35%); }
+[data-theme="dark"] .dashboard-chart-dot.is-active { fill: var(--dashboard-surface); stroke: var(--dashboard-sage); }
+@media (max-width: 560px) {
+  .dashboard-chart-wrapper { margin-top: 18px; }
+  .dashboard-chart-tooltip { font-size: 12px; }
+}
