@@ -14,12 +14,18 @@ export async function generateQuizWithProgress(payload, onStatus = () => {}) {
       body: JSON.stringify(payload),
     });
 
-    if (!response.ok || !response.body) {
-      const error = new Error(`Server returned HTTP ${response.status}`);
-      if ([401, 403, 404].includes(response.status)) {
-        throw new QuizAuthorizationError(error.message);
+    if (!response.ok) {
+      let serverMessage = `Server returned HTTP ${response.status}`;
+      try {
+        const errBody = await response.json();
+        if (errBody?.message || errBody?.error) {
+          serverMessage = errBody.message || errBody.error;
+        }
+      } catch {
+        const rawText = await response.text().catch(() => '');
+        if (rawText) serverMessage = rawText;
       }
-      throw error;
+      throw new Error(serverMessage);
     }
 
     const reader = response.body.getReader();
@@ -64,7 +70,11 @@ export async function generateQuizWithProgress(payload, onStatus = () => {}) {
     if (err instanceof QuizAuthorizationError) throw err;
     console.warn("Streaming quiz generation failed, falling back to local template:", err);
     onStatus("Server connection failed! Falling back to local quiz template...");
-    return buildClientTemplateFallback(payload.notes, payload.numQuestions || 5);
+    return buildClientTemplateFallback(
+      payload.notes, 
+      payload.numQuestions || 5,
+      payload.questionType || "multiple-choice"
+    );
   }
 }
 
@@ -72,10 +82,19 @@ export function generateQuizFromNotes(payload, onStatus) {
   return generateQuizWithProgress(payload, onStatus);
 }
 
-function buildClientTemplateFallback(notes, count) {
+function buildClientTemplateFallback(notes, count, questionType) {
   const snippet = (notes || "your study notes").trim().slice(0, 70);
+  const pool = 
+    questionType === "true-false"
+      ? quizTemplates.filter((t) => t.options.length === 2)
+      : questionType === "multiple-choice"
+        ? quizTemplates.filter((t) => t.options.length > 2)
+        : quizTemplates;
+  
+  const activePool = pool.length > 0 ? pool : quizTemplates;
+
   return Array.from({ length: count }, (_, i) => {
-    const tpl = quizTemplates[i % quizTemplates.length];
+    const tpl = activePool[i % activePool.length];
     return {
       id: i + 1,
       ephemeral: true,

@@ -54,8 +54,6 @@ public class QuizController {
 
     @PostMapping(value = "/generate-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter generateQuizStream(@RequestBody GenerateQuizRequest payload) {
-        // Resolve security and note ownership on the request thread before the SSE
-        // response is opened; executor threads do not inherit this security context.
         int userId = currentUser.getCurrentUserId();
         Integer noteId = payload.noteId();
         String notes = payload.notes() != null ? payload.notes() : "";
@@ -69,6 +67,9 @@ public class QuizController {
         final String sourceNotes = notes;
         String title = payload.title() != null ? payload.title() : "Generated Quiz";
         int numQuestions = payload.numQuestions() != null ? payload.numQuestions() : 5;
+        String questionType = (payload.questionType() != null && !payload.questionType().isBlank())
+        ? payload.questionType().trim()
+        : "multiple-choice";
 
         CompletableFuture.runAsync(() -> {
             try {
@@ -78,6 +79,7 @@ public class QuizController {
                     title,
                     sourceNotes,
                     numQuestions,
+                    questionType,
                     statusMessage -> {
                         try {
                             emitter.send(SseEmitter.event()
