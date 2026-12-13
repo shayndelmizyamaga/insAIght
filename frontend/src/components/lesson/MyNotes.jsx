@@ -4,7 +4,7 @@ import "./myNotes.css";
 import { apiFetch } from "../../utils/api";
 import ExportNotesModal from "./ExportNotesModal";
 
-function MyNotes({ onOpenNote }) {
+function MyNotes({ onOpenNote, onNoteDeleted }) {
   const [notes, setNotes] = useState([]);
   const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -51,7 +51,7 @@ function MyNotes({ onOpenNote }) {
       }
     };
 
-    loadNotes();
+    void loadNotes();
 
     return () => controller.abort();
   }, []);
@@ -75,7 +75,7 @@ function MyNotes({ onOpenNote }) {
 
     try {
       const response = await apiFetch(
-        `note/api/deleteNote/${noteId}`,
+        `/note/api/deleteNote/${noteId}`,
         {
           method: "DELETE",
         }
@@ -88,6 +88,8 @@ function MyNotes({ onOpenNote }) {
       setNotes((previous) =>
         previous.filter((note) => note.noteId !== noteId)
       );
+
+      onNoteDeleted?.(noteId);
 
     } catch (err) {
       console.error("Delete note error:", err);
