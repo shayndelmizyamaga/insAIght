@@ -183,20 +183,33 @@ function App() {
   }, [currentUser, page]);
 
   const handleLogout = async () => {
-    try { await apiFetch("/api/auth/logout", { method: "POST" }); } catch { /* local state still clears */ }
+    try {
+        const response = await apiFetch("/api/auth/logout", {
+            method: "POST"
+        });
+
+        if (!response.ok) {
+            throw new Error(`Logout failed (HTTP ${response.status})`);
+        }
+    } catch (err) {
+        console.error("Logout error:", err);
+        alert("Unable to log out. Please try again.");
+        return;
+    }
+
     // Clear logged-in user
     setCurrentUser(null);
-  
+
     // Clear lesson and summary
     setLesson(null);
     setResult(null);
     setFinalizedNotes(null);
-  
+
     // Clear loading and errors
     setLoading(false);
     setError("");
     setRequestId(0);
-  
+
     // Reset notes selection
     setSummaryOrigin("input");
     setSelectedNoteId(null);
@@ -205,18 +218,19 @@ function App() {
     setQuizHistory([]);
     setWeakTopicData(null);
     setLessonDraft(null);
-  
+
     // Clear quiz data
     setQuizQuestions([]);
-    setActiveQuizId(null); setParentAttemptId(null);
+    setActiveQuizId(null);
+    setParentAttemptId(null);
     setAttemptResult(null);
     setUserAnswers({});
     setIsTargetedRetake(false);
     setTargetedWeakTopics([]);
-  
+
     // Redirect to Login
     setPage("login");
-  };
+};
 
   
   // Quiz state

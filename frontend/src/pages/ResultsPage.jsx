@@ -68,7 +68,7 @@ export default function ResultsPage({
     ? formatAttemptResult(questions, attemptResult)
     : gradeQuiz(questions, answers);
 
-  // J3: Identify topics with incorrect answers.
+  // Identify topics with incorrect answers.
   const weakTopics = identifyWeakTopics(review);
 
   const isPreview =
@@ -105,12 +105,26 @@ export default function ResultsPage({
 
   return (
     <main className="results-page">
-      <header>
+
+      {/* Results header */}
+      <header className="results-header">
+        <span className="results-eyebrow">
+          {isTargetedRetake
+            ? 'Targeted Practice'
+            : 'Quiz Completed'}
+        </span>
+
         <h1>
           {isTargetedRetake
-            ? "Weak Topic Practice Results"
-            : "Quiz Results"}
+            ? 'Weak Topic Practice Results'
+            : 'Quiz Results'}
         </h1>
+
+        {lessonTitle && (
+          <p className="results-lesson-title">
+            {lessonTitle}
+          </p>
+        )}
 
         <p>
           Review your score and see which topics need more practice.
@@ -123,14 +137,18 @@ export default function ResultsPage({
         )}
       </header>
 
-      <ScoreSummary
-        correct={correct}
-        total={total}
-        percentage={percentage}
-      />
+      {/* Score summary and weak topics */}
+      <div className="results-overview">
+        <ScoreSummary
+          correct={correct}
+          total={total}
+          percentage={percentage}
+        />
 
-      <WeakTopics topics={weakTopics} />
+        <WeakTopics topics={weakTopics} />
+      </div>
 
+      {/* Answer review */}
       <AnswerReview items={review} />
 
       {/* J9: Quiz export section */}
@@ -168,6 +186,7 @@ export default function ResultsPage({
         </section>
       )}
 
+      {/* Results page actions */}
       <div className="results-actions">
         <button
           type="button"

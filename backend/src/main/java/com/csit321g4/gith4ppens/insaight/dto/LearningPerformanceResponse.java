@@ -7,7 +7,8 @@ public record LearningPerformanceResponse(
     Integer userId,
     int totalCompletedAttempts,
     double averageScore,
-    List<QuizPerformance> historicalPerformance
+    List<QuizPerformance> historicalPerformance,
+    List<WeakTopicResponse.WeakTopic> weakTopics
 ) {
 
     public record QuizPerformance(
