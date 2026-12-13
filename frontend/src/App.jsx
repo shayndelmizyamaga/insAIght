@@ -212,6 +212,7 @@ function App() {
     setAttemptResult(null);
     setUserAnswers({});
     setIsTargetedRetake(false);
+    setTargetedWeakTopics([]);
   
     // Redirect to Login
     setPage("login");
@@ -226,8 +227,9 @@ function App() {
   const [isSubmittingAttempt, setIsSubmittingAttempt] = useState(false);
   const [attemptResult, setAttemptResult] = useState(null);
 
-  // J4: Track targeted weak-topic retakes
+  // J4 / K9: Track targeted weak-topic retakes and AI targeted generation
   const [isTargetedRetake, setIsTargetedRetake] = useState(false);
+  const [targetedWeakTopics, setTargetedWeakTopics] = useState([]);
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
@@ -241,6 +243,7 @@ function App() {
     setAttemptResult(null);
     setUserAnswers({});
     setIsTargetedRetake(false);
+    setTargetedWeakTopics([]);
     setError("");
     setLoading(true);
     setPage("summary");
@@ -305,6 +308,7 @@ function App() {
   };
 
   const handleGenerateQuiz = () => {
+    setTargetedWeakTopics([]);
     if (finalizedNotes) setPage("quiz-gen");
   };
 
@@ -403,8 +407,8 @@ function App() {
   };
 
 
-  // K1 / J5: Quiz generated
-  const handleQuizGenerated = async (questions) => {
+  // K1 / K9 / J5: Quiz generated
+  const handleQuizGenerated = async (questions, meta = {}) => {
     setActiveQuizId(null); setParentAttemptId(null);
     setAttemptResult(null);
 
@@ -422,7 +426,8 @@ function App() {
 
     setQuizQuestions(questions);
     setUserAnswers({});
-    setIsTargetedRetake(false);
+    setIsTargetedRetake(Boolean(meta.isTargeted));
+    setTargetedWeakTopics([]);
     setPage("quiz-answer");
   };
 
@@ -490,6 +495,16 @@ function App() {
     setIsTargetedRetake(true);
     setPage("quiz-answer");
   };
+
+  // K9: Generate brand-new AI questions focused on weak topics
+  const handleGenerateTargetedQuiz = (weakTopics) => {
+    if (!weakTopics || weakTopics.length === 0) {
+      return;
+    }
+    setTargetedWeakTopics(weakTopics);
+    setPage("quiz-gen");
+  };
+  
 
   // Pages that should not display the Sidebar
   const authPages = [
@@ -643,6 +658,7 @@ function App() {
           <QuizAnswering
             key={isTargetedRetake ? `targeted-retake-${parentAttemptId ?? "local"}` : "normal-quiz"}
             questions={quizQuestions}
+            isSubmitting={isSubmittingAttempt}
             onSubmitQuiz={handleQuizSubmitted}
           />
         )}
@@ -652,6 +668,8 @@ function App() {
           <QuizGenerator
             finalizedNotes={displayedResult}
             noteId={selectedNoteId}
+            weakTopicData={weakTopicData?.userId === historyUserId ? weakTopicData : null}
+            initialTargetedTopics={targetedWeakTopics}
             onQuizGenerated={handleQuizGenerated}
             onBack={handleBackToSummary}
           />
@@ -664,6 +682,7 @@ function App() {
             answers={userAnswers}
             attemptResult={attemptResult}
             onRetakeWeak={handleRetakeQuiz}
+            onGenerateTargetedQuiz={handleGenerateTargetedQuiz}
             onNewLesson={handleBackToInput}
             isTargetedRetake={isTargetedRetake}
             lessonTitle={displayedResult?.title || 'Practice Quiz'}

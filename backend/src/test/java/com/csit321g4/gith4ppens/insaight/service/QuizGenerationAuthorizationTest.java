@@ -52,7 +52,7 @@ class QuizGenerationAuthorizationTest {
 
     @Test
     void generatedQuizUsesExplicitAuthenticatedOwnerWithAiAndNoNote() throws Exception {
-        when(aiService.generateQuestionsFromNotes(anyString(), anyInt(), any())).thenReturn(
+        when(aiService.generateQuestionsFromNotes(anyString(), anyInt(), anyString(), any())).thenReturn(
             List.of(new GeneratedQuestion("topic", "question", List.of("a", "b"), 0)));
         when(questionService.postQuestion(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(quizRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -61,12 +61,12 @@ class QuizGenerationAuthorizationTest {
 
         assertEquals(42, saved.getUserId());
         assertNull(saved.getNoteId());
-        verify(aiService).generateQuestionsFromNotes(eq("unsaved notes"), eq(1), any());
+        verify(aiService).generateQuestionsFromNotes(eq("unsaved notes"), eq(1), eq("multiple-choice"), any());
     }
 
     @Test
     void backendTemplateFallbackUsesSameAuthenticatedOwner() throws Exception {
-        when(aiService.generateQuestionsFromNotes(anyString(), anyInt(), any()))
+        when(aiService.generateQuestionsFromNotes(anyString(), anyInt(), anyString(), any()))
             .thenThrow(new IllegalStateException("AI unavailable"));
         when(questionService.postQuestion(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(quizRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -106,12 +106,13 @@ class QuizGenerationAuthorizationTest {
         NoteService notes = mock(NoteService.class);
         when(current.getCurrentUserId()).thenReturn(10);
         when(notes.getOwnedNote(5, 10)).thenReturn(new NoteEntity(2, "summary", "point one\npoint two", true));
-        when(generation.generateAndSaveQuiz(eq(10), eq(5), anyString(), eq("summary\npoint one\npoint two"), eq(1), any()))
+        when(generation.generateAndSaveQuiz(
+                eq(10), eq(5), anyString(), eq("summary\npoint one\npoint two"), eq(1), eq("multiple-choice"), any()))
             .thenReturn(new QuizEntity(10, 5, "title", "source", 0, "[]"));
 
         assertNotNull(new QuizController(generation, current, notes).generateQuizStream(
             new QuizController.GenerateQuizRequest(5, "title", "untrusted text", 1, null)));
-        verify(generation, timeout(1000)).generateAndSaveQuiz(eq(10), eq(5), eq("title"),
-            eq("summary\npoint one\npoint two"), eq(1), any());
+        verify(generation, timeout(1000)).generateAndSaveQuiz(
+            eq(10), eq(5), eq("title"), eq("summary\npoint one\npoint two"), eq(1), eq("multiple-choice"), any());
     }
 }
