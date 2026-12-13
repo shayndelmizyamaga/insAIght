@@ -226,7 +226,7 @@ function Login({ onNavigate, onLogin }) {
             <button
               className="auth-link"
               type="button"
-              onClick={() => onNavigate("forgot-password")}
+              onClick={() => onNavigate("/forgot-password")}
             >
               Forgot password?
             </button>
@@ -254,7 +254,7 @@ function Login({ onNavigate, onLogin }) {
           <button
             className="auth-link"
             type="button"
-            onClick={() => onNavigate("register")}
+            onClick={() => onNavigate("/register")}
           >
             Register
           </button>

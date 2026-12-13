@@ -1,13 +1,15 @@
 import { useRef, useState } from "react";
+import { NavLink } from "react-router";
+
 import insightLogo from "../../assets/insAIght-logo.png";
 import "./Sidebar.css";
 
 const menuItems = [
-  { label: "Dashboard", icon: "home", page: "dashboard" },
-  { label: "Generate Notes", icon: "sparkle", page: "input" },
-  { label: "My Notes", icon: "notes", page: "summary" },
-  { label: "Quizzes", icon: "pencil", page: "quiz-gen" },
-  { label: "Retake (Weak Topics)", icon: "target", page: "results" },
+  { label: "Dashboard", icon: "home", to: "/study", end: true },
+  { label: "Generate Notes", icon: "sparkle", to: "/study/lesson" },
+  { label: "My Notes", icon: "notes", to: "/study/notes" },
+  { label: "Quizzes", icon: "pencil", to: "/study/quiz", end: true },
+  { label: "Retake (Weak Topics)", icon: "target", to: "/study/quiz/results" },
 ];
 
 function SidebarIcon({ name }) {
@@ -29,7 +31,7 @@ function SidebarIcon({ name }) {
   );
 }
 
-function Sidebar({ header, page, user, onLogout, onNavigate, theme = "light", onToggleTheme, onEditProfile }) {
+function Sidebar({ header, user, onLogout, theme = "light", onToggleTheme, onEditProfile }) {
   const [expanded, setExpanded] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const accountButton = useRef(null);
@@ -62,21 +64,23 @@ function Sidebar({ header, page, user, onLogout, onNavigate, theme = "light", on
       >
         <nav className="ins-sidebar-nav" aria-label="Study navigation">
           <div className="ins-sidebar-links">
-            {menuItems.map(({ label, icon, page: destination }) => (
-              <button
-                key={destination}
-                type="button"
+            {menuItems.map(({ label, icon, to, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
                 className="ins-sidebar-link"
-                aria-current={page === destination ? "page" : undefined}
                 aria-label={label}
-                onClick={() => {
-                  setAccountOpen(false);
-                  onNavigate(destination);
-                }}
+                onClick={() => setAccountOpen(false)}
               >
-                <span className="ins-sidebar-icon"><SidebarIcon name={icon} /></span>
-                <span className="ins-sidebar-label" aria-hidden="true">{label}</span>
-              </button>
+                <span className="ins-sidebar-icon">
+                  <SidebarIcon name={icon} />
+                </span>
+
+                <span className="ins-sidebar-label" aria-hidden="true">
+                  {label}
+                </span>
+              </NavLink>
             ))}
           </div>
         </nav>

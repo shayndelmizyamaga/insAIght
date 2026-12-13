@@ -145,13 +145,16 @@
   padding-block: 16px;
 }
 
-.ins-sidebar button {
+.ins-sidebar button,
+.ins-sidebar a {
   color: inherit;
   font: inherit;
   cursor: pointer;
+  text-decoration: none;
 }
 
-.ins-sidebar button:focus-visible {
+.ins-sidebar button:focus-visible,
+.ins-sidebar a:focus-visible {
   outline: 2px solid #f4eee8;
   outline-offset: 2px;
 }

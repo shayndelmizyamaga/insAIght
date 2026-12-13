@@ -144,7 +144,7 @@ function Registration({ onNavigate }) {
         "insAIght-registration-message",
         "Account created successfully! Please log in."
       );
-      onNavigate("login");
+      onNavigate("/login");
 
     } catch (err) {
       setError(err instanceof TypeError

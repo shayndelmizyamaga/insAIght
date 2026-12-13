@@ -1,106 +1,116 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 
+import {
+  Routes,
+  Route,
+  Navigate,
+  useNavigate,
+  useLocation
+} from "react-router";
+
+// Account Components
 import Login from "./components/account/Login";
 import Registration from "./components/account/Registration";
 import EditProfile from "./components/account/EditProfile";
 import ForgotPassword from "./components/account/ForgotPassword";
 import ResetPassword from "./components/account/ResetPassword";
 
+// Layout Components
+import ProtectedRoute from "./components/layout/ProtectedRoute";
+import StudyLayout from "./components/layout/StudyLayout";
+
+// Dashboard Component
 import Dashboard from "./components/dashboard/Dashboard";
-import Header from "./components/layout/Header";
-import Sidebar from "./components/layout/Sidebar";
+
+// Lesson and Notes Components
 import LessonInput from "./components/lesson/LessonInput";
 import LessonSummary from "./components/lesson/LessonSummary";
 import EditableNotes from "./components/lesson/EditableNotes";
 import MyNotes from "./components/lesson/MyNotes";
 
+// Quiz Components
 import QuizGenerator from "./components/quiz/QuizGenerator";
 import QuizAnswering from "./components/quiz/QuizAnswering";
+
+// Pages
 import ResultsPage from "./pages/ResultsPage";
+import NotFoundPage from "./pages/NotFoundPage";
+
+// Services
 import { getLessonSummary } from "./components/lesson/summaryService";
 import { getWeakTopics } from "./components/quiz/weakTopicService";
+import { 
+  resolveQuizId, 
+  submitAttempt, 
+  getQuizHistory 
+} from "./components/quiz/attemptService";
+
+// Utilities
 import { formatQuizHistory } from "./utils/scoring";
 import { apiFetch } from "./utils/api";
-import { resolveQuizId, submitAttempt, getQuizHistory } from "./components/quiz/attemptService";
 
 function App() {
-  // Detect password reset links
-// ORIGINAL CODE
-  const [page, setPage] = useState(() =>
-  window.location.pathname === "/reset-password"
-      ? "reset-password"
-  : "login"
-  );
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const [currentUser, setCurrentUser] = useState(null);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+
   const [theme, setTheme] = useState(() => window.localStorage.getItem("insAIght-theme") || "light");
+  
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
+    document.documentElement.dataset.theme = theme;
     window.localStorage.setItem("insAIght-theme", theme);
   }, [theme]);
+  
+// Restore existing user session
   useEffect(() => {
-    if (window.location.pathname === "/reset-password") return;
-    apiFetch("/api/auth/session").then(async (response) => {
-      if (response.ok) {
-        setCurrentUser(await response.json());
-        setPage("dashboard");
+    let cancelled = false;
+
+    async function checkSession() {
+      try {
+        const response = await apiFetch("/api/auth/session");
+
+        if (response.ok) {
+          const user = await response.json();
+
+          if (!cancelled) {
+            setCurrentUser(user);
+          }
+        }
+      } catch (error) {
+        console.error("Session check failed:", error);
+      } finally {
+        if (!cancelled) {
+          setIsCheckingSession(false);
+        }
       }
-    }).catch(() => {});
+    }
+
+    void checkSession();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
     const expireSession = () => {
       setCurrentUser(null);
-      setPage("login");
+      void navigate("/login", { replace: true });
       setLesson(null); setResult(null); setFinalizedNotes(null);
-      setOpenedNotes({}); setQuizHistory([]); setWeakTopicData(null); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({});
+      setOpenedNotes({}); setQuizHistory([]); setWeakTopicData(null); setQuizQuestions([]); setActiveQuizId(null); setParentAttemptId(null); setAttemptResult(null); setUserAnswers({}); setHasCompletedQuiz(false);
       setSelectedNoteId(null); setSelectedMaterialId(null); setLessonDraft(null);
       setLoading(false); setError(""); setRequestId(0); setSummaryOrigin("input");
       setIsTargetedRetake(false);
     };
     window.addEventListener("insaight:session-expired", expireSession);
     return () => window.removeEventListener("insaight:session-expired", expireSession);
-  }, []);
-
-
-// TEMPORARY — DASHBOARD UI DEVELOPMENT
-  /*const [page, setPage] = useState("dashboard");
-
-  const [currentUser, setCurrentUser] = useState({
-    firstName: "Student",
-    username: "student"
-  });
-
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem("insAIght-theme") || "light");
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("insAIght-theme", theme);
-  }, [theme]); */
-
-   // Handle browser navigation for reset links
-  useEffect(() => {
-    const handlePopState = () => {
-      setPage(
-        window.location.pathname === "/reset-password"
-          ? "reset-password"
-          : "login"
-      );
-    };
-
-    window.addEventListener("popstate", handlePopState);
-
-    return () => {
-      window.removeEventListener("popstate", handlePopState);
-    };
-  }, []);
+  }, [navigate]);
 
   // Navigate between authentication pages
   const handleAuthNavigate = (destination) => {
-    if (window.location.pathname === "/reset-password") {
-      window.history.pushState({}, "", "/");
-    }
-
-    setPage(destination);
+    void navigate(destination);
   };
 
   const [lesson, setLesson] = useState(null);
@@ -153,7 +163,7 @@ function App() {
       }
     }
 
-    loadQuizHistory();
+    void loadQuizHistory();
     return () => { cancelled = true; };
   }, [historyUserId]);
 
@@ -161,26 +171,27 @@ function App() {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [page]);
+  }, [location.pathname]);
 
   const displayedResult = finalizedNotes || result;
   
   const handleLogin = (user) => {
     setCurrentUser(user);
-    setPage("dashboard");
-  };
 
-  useEffect(() => {
+    const from = location.state?.from;
+
     if (
-      !currentUser &&
-      page !== "login" &&
-      page !== "register" &&
-      page !== "forgot-password" &&
-      page !== "reset-password"
+      from?.pathname === "/study" ||
+      from?.pathname?.startsWith("/study/")
     ) {
-      setPage("login");
+      void navigate(
+        from.pathname + from.search + from.hash,
+        { replace: true }
+      );
+    } else {
+      void navigate("/study", { replace: true });
     }
-  }, [currentUser, page]);
+  };
 
   const handleLogout = async () => {
     try {
@@ -225,12 +236,13 @@ function App() {
     setParentAttemptId(null);
     setAttemptResult(null);
     setUserAnswers({});
+    setHasCompletedQuiz(false);
     setIsTargetedRetake(false);
     setTargetedWeakTopics([]);
 
     // Redirect to Login
-    setPage("login");
-};
+    void navigate("/login", { replace: true });
+  };
 
   
   // Quiz state
@@ -240,6 +252,7 @@ function App() {
   const [parentAttemptId, setParentAttemptId] = useState(null);
   const [isSubmittingAttempt, setIsSubmittingAttempt] = useState(false);
   const [attemptResult, setAttemptResult] = useState(null);
+  const [hasCompletedQuiz, setHasCompletedQuiz] = useState(false);
 
   // J4 / K9: Track targeted weak-topic retakes and AI targeted generation
   const [isTargetedRetake, setIsTargetedRetake] = useState(false);
@@ -256,11 +269,12 @@ function App() {
     setActiveQuizId(null); setParentAttemptId(null);
     setAttemptResult(null);
     setUserAnswers({});
+    setHasCompletedQuiz(false);
     setIsTargetedRetake(false);
     setTargetedWeakTopics([]);
     setError("");
     setLoading(true);
-    setPage("summary");
+    void navigate("/study/notes/summary");
     setRequestId((previous) => previous + 1);
     setSelectedNoteId(null);
     setSelectedMaterialId(submittedLesson.materialId);
@@ -268,7 +282,7 @@ function App() {
 
   // C2: Generate lesson summary
   useLayoutEffect(() => {
-    if (page !== "summary" || summaryOrigin !== "input" || !loading || !lesson || requestId === 0) {
+    if (location.pathname !== "/study/notes/summary" || summaryOrigin !== "input" || !loading || !lesson || requestId === 0) {
       return;
     }
 
@@ -294,7 +308,7 @@ function App() {
       });
 
     return () => controller.abort();
-  }, [page, summaryOrigin, loading, lesson, requestId]);
+  }, [location.pathname, summaryOrigin, loading, lesson, requestId]);
 
   // C2: Retry summary generation
   const handleRetry = () => {
@@ -307,7 +321,7 @@ function App() {
 
   // Return to lesson input
   const handleBackToInput = () => {
-    setPage("input");
+    void navigate("/study/lesson");
     setLoading(false);
     setError("");
   };
@@ -317,18 +331,20 @@ function App() {
     if (result) {
       setResult(displayedResult);
       setFinalizedNotes(null);
-      setPage("edit");
+      void navigate("/study/lesson/edit");
     }
   };
 
   const handleGenerateQuiz = () => {
     setTargetedWeakTopics([]);
-    if (finalizedNotes) setPage("quiz-gen");
+    if (finalizedNotes) {
+      void navigate("/study/quiz");
+    }
   };
 
   // Return to lesson summary
   const handleBackToSummary = () => {
-    setPage("summary");
+    void navigate("/study/notes/summary");
   };
 
   
@@ -355,14 +371,30 @@ function App() {
     setError("");
     setLoading(false);
     setSummaryOrigin("notes");
-    setPage("summary");
+    void navigate("/study/notes/summary");
     setSelectedNoteId(note.noteId);
     setSelectedMaterialId(note.materialId);
   };
 
+  const handleNoteDeleted = (noteId) => {
+    setOpenedNotes((previous) => {
+      const updated = { ...previous };
+      delete updated[noteId];
+      return updated;
+    });
 
-  // C3: Finalize notes
-
+    if (selectedNoteId === noteId) {
+      setSelectedNoteId(null);
+      setSelectedMaterialId(null);
+      setLesson(null);
+      setResult(null);
+      setFinalizedNotes(null);
+      setLoading(false);
+      setError("");
+      setRequestId(0);
+      setSummaryOrigin("input");
+    }
+  };
 
   // C3: Save or finalize notes
   const handleSaveNotes = async (notes, action = "quiz") => {
@@ -405,11 +437,11 @@ function App() {
 
       if (action === "save") {
         setFinalizedNotes(null);
-        setPage("notes");
+        void navigate("/study/notes");
       } else {
         setResult(notes);
         setFinalizedNotes(notes);
-        setPage("summary");
+        void navigate("/study/notes/summary");
       }
 
       return true;
@@ -440,9 +472,10 @@ function App() {
 
     setQuizQuestions(questions);
     setUserAnswers({});
+    setHasCompletedQuiz(false);
     setIsTargetedRetake(Boolean(meta.isTargeted));
     setTargetedWeakTopics([]);
-    setPage("quiz-answer");
+    void navigate("/study/quiz/answer");
   };
 
   // K2 / J1 / J2 / J3: Quiz submitted
@@ -475,7 +508,8 @@ function App() {
       }
 
       setUserAnswers(answers);
-      setPage("results");
+      setHasCompletedQuiz(true);
+      void navigate("/study/quiz/results", { replace: true });
     } catch (err) {
       console.error("J5 - Attempt submission failed:", err);
       alert("Failed to save quiz attempt. Please try again.");
@@ -506,8 +540,9 @@ function App() {
     setParentAttemptId(attemptResult?.attemptId ?? null);
     setQuizQuestions(targetedQuestions);
     setUserAnswers({});
+    setHasCompletedQuiz(false);
     setIsTargetedRetake(true);
-    setPage("quiz-answer");
+    void navigate("/study/quiz/answer");
   };
 
   // K9: Generate brand-new AI questions focused on weak topics
@@ -516,194 +551,278 @@ function App() {
       return;
     }
     setTargetedWeakTopics(weakTopics);
-    setPage("quiz-gen");
+    void navigate("/study/quiz");
   };
   
 
   // Pages that should not display the Sidebar
-  const authPages = [
-    "login",
-    "register",
-    "forgot-password",
-    "reset-password",
-  ];
-  const isStudyPage = !authPages.includes(page);
+  if (isCheckingSession) {
+    return <p>Checking session...</p>;
+  }
 
   return (
-    <div className={isStudyPage ? "study-app" : undefined} style={{ minHeight: "100vh" }}>
-      {isStudyPage && (
-        <Sidebar
-          header={<Header isDashboard={page === "dashboard"} />}
-          page={page === "notes" ? "summary" : page}
-          user={currentUser}
-          onLogout={handleLogout}
-          onEditProfile={() => setPage("profile")}
-          theme={theme}
-          onToggleTheme={() => 
-            setTheme(theme === "light" ? "dark" : "light")}
-          onNavigate={(destination) => {
-            if (destination === "summary") {
-              setPage("notes");
-              return;
-            }
-
-            if (destination === "quiz-gen" && !finalizedNotes) {
-              setPage("input");
-              return;
-            }
-
-            if (
-              destination === "results" &&
-              (quizQuestions.length === 0 ||
-                Object.keys(userAnswers).length === 0)
-            ) {
-              setPage("input");
-              return;
-            }
-            
-            setPage(destination);
-          }}
-        />
-      )}
-
-      <div className={isStudyPage ? "study-content" : undefined}>
-        {page === "dashboard" && (
-          <Dashboard
-            user={currentUser}
-            theme={theme}
-            openedNotes={openedNotes}
-            quizHistory={quizHistory}
-            weakTopicData={weakTopicData?.userId === historyUserId ? weakTopicData : null}
-            onOpenNote={handleOpenNote}
-            onStartStudying={() => setPage("input")}
-            onUseMaterial={(draft) => {
-              setLessonDraft(draft);
-              setPage("input");
-            }}
+    <Routes>
+      {/* Public Routes */}
+      <Route
+        path="/"
+        element={
+          <Navigate
+            to={currentUser ? "/study" : "/login"}
+            replace
           />
-        )}
+        }
+      />
 
-        {page === "profile" && (
-          <EditProfile
-            user={currentUser}
-            onProfileLoaded={setCurrentUser}
-          />
-        )}
+      <Route
+        path="/login"
+        element={
+          currentUser ? (
+            <Navigate to="/study" replace />
+          ) : (
+            <Login
+              onNavigate={handleAuthNavigate}
+              onLogin={handleLogin}
+            />
+          )
+        }
+      />
 
-
-        {page === "notes" && (
-          <MyNotes onOpenNote={handleOpenNote} />
-        )}
-
-
-        {/* C1: Lesson Input */}
-        {page === "input" && (
-          <LessonInput
-            initialDraft={lessonDraft}
-            onSubmitLesson={handleLessonSubmit}
-          />
-        )}
-
-        {page === "login" && (
-          <Login
-            onNavigate={handleAuthNavigate}
-            onLogin={handleLogin}
-          />
-        )}
-
-        {/* Registration */}
-        {page === "register" && (
+      <Route
+        path="/register"
+        element={
           <Registration onNavigate={handleAuthNavigate} />
-        )}
+        }
+      />
 
-        {page === "forgot-password" && (
+      <Route
+        path="/forgot-password"
+        element={
           <ForgotPassword onNavigate={handleAuthNavigate} />
-        )}
+        }
+      />
 
-                {/* Reset Password */}
-        {page === "reset-password" && (
+      <Route
+        path="/reset-password"
+        element={
           <ResetPassword onNavigate={handleAuthNavigate} />
-        )}
+        }
+      />
 
-        {page === "summary" && (
-          <LessonSummary
-            result={displayedResult}
-            loading={loading}
-            error={error}
-            onBack={
-              summaryOrigin === "notes"
-                ? () => setPage("notes")
-                : handleBackToInput
+      {/* Protected Routes */}
+      <Route
+        element={
+          <ProtectedRoute
+            currentUser={currentUser}
+            isCheckingSession={isCheckingSession}
+          />
+        }
+      >
+        <Route
+          path="/study"
+          element={
+            <StudyLayout
+              currentUser={currentUser}
+              onLogout={handleLogout}
+              onEditProfile={() => {
+                void navigate("/study/profile");
+              }}
+              theme={theme}
+              onToggleTheme={() =>
+                setTheme(theme === "light" ? "dark" : "light")
+              }
+            />
+          }
+        >
+          {/* Dashboard */}
+          <Route
+            index
+            element={
+              <Dashboard
+                user={currentUser}
+                theme={theme}
+                openedNotes={openedNotes}
+                quizHistory={quizHistory}
+                weakTopicData={
+                  weakTopicData?.userId === historyUserId
+                    ? weakTopicData
+                    : null
+                }
+                onOpenNote={handleOpenNote}
+                onStartStudying={() => {
+                  void navigate("/study/lesson");
+                }}
+                onUseMaterial={(draft) => {
+                  setLessonDraft(draft);
+                  void navigate("/study/lesson");
+                }}
+              />
             }
-            onRetry={handleRetry}
-            onEdit={handleEditNotes}
-            onGenerateQuiz={handleGenerateQuiz}
-            isFinalizedSaved={Boolean(finalizedNotes)}
-            backLabel={
-              summaryOrigin === "notes"
-                ? "Back to My Notes"
-                : "Back to Lesson"
+          />
+
+          {/* Profile */}
+          <Route
+            path="profile"
+            element={
+              <EditProfile
+                user={currentUser}
+                onProfileLoaded={setCurrentUser}
+              />
             }
           />
-        )}
 
-        {/* C3: Editable Notes */}
-        {page === "edit" && result && (
-          <EditableNotes
-            initialNotes={displayedResult}
-            isExistingNote={selectedNoteId !== null}
-            onBack={handleBackToSummary}
-            onSave={(notes) => handleSaveNotes(notes, "save")}
-            onFinalize={(notes) => handleSaveNotes(notes, "quiz")}
+          {/* My Notes */}
+          <Route
+            path="notes"
+            element={
+              <MyNotes 
+                onOpenNote={handleOpenNote}
+                onNoteDeleted={handleNoteDeleted}
+              />
+            }
           />
-        )}
 
-        {/* K1: Quiz Generator OLD CODE
-        {page === "quiz-gen" && (
-          <QuizGenerator
-            finalizedNotes={displayedResult}
-            onQuizGenerated={handleQuizGenerated}
-            onBack={handleBackToSummary}
+          {/* Lesson Input */}
+          <Route
+            path="lesson"
+            element={
+              <LessonInput
+                initialDraft={lessonDraft}
+                onSubmitLesson={handleLessonSubmit}
+              />
+            }
           />
-        )} */}
 
-        {/* K2: Quiz Answering */}
-        {page === "quiz-answer" && (
-          <QuizAnswering
-            key={isTargetedRetake ? `targeted-retake-${parentAttemptId ?? "local"}` : "normal-quiz"}
-            questions={quizQuestions}
-            isSubmitting={isSubmittingAttempt}
-            onSubmitQuiz={handleQuizSubmitted}
+          {/* Lesson Summary */}
+          <Route
+            path="notes/summary"
+            element={
+              displayedResult || loading || error ? (
+                <LessonSummary
+                  result={displayedResult}
+                  loading={loading}
+                  error={error}
+                  onBack={
+                    summaryOrigin === "notes"
+                      ? () => {
+                          void navigate("/study/notes");
+                        }
+                      : handleBackToInput
+                  }
+                  onRetry={handleRetry}
+                  onEdit={handleEditNotes}
+                  onGenerateQuiz={handleGenerateQuiz}
+                  isFinalizedSaved={Boolean(finalizedNotes)}
+                  backLabel={
+                    summaryOrigin === "notes"
+                      ? "Back to My Notes"
+                      : "Back to Lesson"
+                  }
+                />
+              ) : (
+                <Navigate to="/study/notes" replace />
+              )
+            }
           />
-        )}
 
-        {/* K1 / K6: Quiz Generator NEW CODE */}
-        {page === "quiz-gen" && (
-          <QuizGenerator
-            finalizedNotes={displayedResult}
-            noteId={selectedNoteId}
-            weakTopicData={weakTopicData?.userId === historyUserId ? weakTopicData : null}
-            initialTargetedTopics={targetedWeakTopics}
-            onQuizGenerated={handleQuizGenerated}
-            onBack={handleBackToSummary}
+          {/* Editable Notes */}
+          <Route
+            path="lesson/edit"
+            element={
+              result ? (
+                <EditableNotes
+                  initialNotes={displayedResult}
+                  isExistingNote={selectedNoteId !== null}
+                  onBack={handleBackToSummary}
+                  onSave={(notes) =>
+                    handleSaveNotes(notes, "save")
+                  }
+                  onFinalize={(notes) =>
+                    handleSaveNotes(notes, "quiz")
+                  }
+                />
+              ) : (
+                <Navigate to="/study/notes" replace />
+              )
+            }
           />
-        )}
 
-        {/* J1 / J2 / J3 / J4: Results Page */}
-        {page === "results" && (
-          <ResultsPage
-            questions={quizQuestions}
-            answers={userAnswers}
-            attemptResult={attemptResult}
-            onRetakeWeak={handleRetakeQuiz}
-            onGenerateTargetedQuiz={handleGenerateTargetedQuiz}
-            onNewLesson={handleBackToInput}
-            isTargetedRetake={isTargetedRetake}
-            lessonTitle={displayedResult?.title || 'Practice Quiz'}
+          {/* Quiz Generator */}
+          <Route
+            path="quiz"
+            element={
+              finalizedNotes ? (
+                <QuizGenerator
+                  finalizedNotes={displayedResult}
+                  noteId={selectedNoteId}
+                  weakTopicData={
+                    weakTopicData?.userId === historyUserId
+                      ? weakTopicData
+                      : null
+                  }
+                  initialTargetedTopics={targetedWeakTopics}
+                  onQuizGenerated={handleQuizGenerated}
+                  onBack={handleBackToSummary}
+                />
+              ) : (
+                <Navigate to="/study/lesson" replace />
+              )
+            }
           />
-        )}
-      </div>
-    </div>
+
+          {/* Quiz Answering */}
+          <Route
+            path="quiz/answer"
+            element={
+              quizQuestions.length > 0 && !hasCompletedQuiz ? (
+                <QuizAnswering
+                  key={
+                    isTargetedRetake
+                      ? `targeted-retake-${parentAttemptId ?? "local"}`
+                      : "normal-quiz"
+                  }
+                  questions={quizQuestions}
+                  isSubmitting={isSubmittingAttempt}
+                  onSubmitQuiz={handleQuizSubmitted}
+                />
+              ) : (
+                <Navigate
+                  to={hasCompletedQuiz ? "/study/quiz/results" : "/study/quiz"}
+                  replace
+                />
+              )
+            }
+          />
+
+          {/* Results Page */}
+          <Route
+            path="quiz/results"
+            element={
+              quizQuestions.length > 0 && hasCompletedQuiz ? (
+                <ResultsPage
+                  questions={quizQuestions}
+                  answers={userAnswers}
+                  attemptResult={attemptResult}
+                  onRetakeWeak={handleRetakeQuiz}
+                  onGenerateTargetedQuiz={handleGenerateTargetedQuiz}
+                  onNewLesson={handleBackToInput}
+                  isTargetedRetake={isTargetedRetake}
+                  lessonTitle={
+                    displayedResult?.title || "Practice Quiz"
+                  }
+                />
+              ) : (
+                <Navigate to="/study/quiz" replace />
+              )
+            }
+          />
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Route>
+
+      {/* Page Not Found */}
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
   );
 }
 
