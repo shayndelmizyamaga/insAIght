@@ -49,11 +49,13 @@ export default function ResultsPage({
   answers = sampleAnswers,
   attemptResult = null,
   onRetakeWeak,
+  onGenerateTargetedQuiz,
   onNewLesson,
   isTargetedRetake = false,
   lessonTitle = '',
 }) {
   const [exportError, setExportError] = useState('');
+  
 
   // J5: Use persisted backend results when available.
   // Temporary quizzes retain local grading.
@@ -193,6 +195,16 @@ export default function ResultsPage({
         >
           Practice Weak Topics
         </button>
+
+        {onGenerateTargetedQuiz && (
+          <button
+            type="button"
+            onClick={() => onGenerateTargetedQuiz(weakTopics)}
+            disabled={weakTopics.length === 0}
+          >
+            Generate New Weak-Topic Quiz
+          </button>
+        )}
 
         <button
           type="button"
