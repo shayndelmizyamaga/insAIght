@@ -1,21 +1,28 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { generateQuizFromNotes } from './quizService';
+import { apiFetch } from '../../utils/api';
 import './quizGenerator.css';
 
 const delay = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
 /**
- * UI component allowing students to choose any saved note and trigger AI quiz generation.
+ * allows students to pick any saved note and generate a quiz with ai. This is frontend ver
+ * (either the notes or practicing weak topics).
  */
 export default function QuizGenerator({
   finalizedNotes,
   noteId = null,
+  weakTopicData = null,
+  initialTargetedTopics = [],
   onQuizGenerated,
   onBack,
 }) {
   const [numQuestions, setNumQuestions] = useState(5);
   const [questionType, setQuestionType] = useState('multiple-choice');
   const [isGenerating, setIsGenerating] = useState(false);
+  const [targetWeakOnly, setTargetWeakOnly] = useState(
+    Array.isArray(initialTargetedTopics) && initialTargetedTopics.length > 0
+  );
 
   // Available notes fetched from the backend so the user can choose any note
   const [availableNotes, setAvailableNotes] = useState([]);
@@ -25,6 +32,7 @@ export default function QuizGenerator({
   // Single active status message
   const [statusMessage, setStatusMessage] = useState('');
   const [isErrorStatus, setIsErrorStatus] = useState(false);
+  const [notesError, setNotesError] = useState("");
 
   // Fetch all owned notes + materials on mount so deleted/stale noteIds are never used
   useEffect(() => {
@@ -33,15 +41,21 @@ export default function QuizGenerator({
     async function loadNotesAndMaterials() {
       setIsLoadingNotes(true);
       try {
+        setNotesError(""); //clears any prev error msg
+
         const [notesRes, materialsRes] = await Promise.all([
-          fetch('/note/api/getAllNotes', { credentials: 'include' }),
-          fetch('/material/api/getAllMaterials', { credentials: 'include' }),
+          apiFetch('/note/api/getAllNotes'),
+          apiFetch('/material/api/getAllMaterials'),
         ]);
 
-        const notesData = notesRes.ok ? await notesRes.json() : [];
-        const materialsData = materialsRes.ok ? await materialsRes.json() : [];
+        // check both responses before tryin to read
+        if (!notesRes.ok || !materialsRes.ok) {
+          throw new Error("Could not load your saved notes.");
+        }
 
-        // Map materialId -> material title so each note displays its lesson title
+        const notesData = await notesRes.json();
+        const materialsData = await materialsRes.json();
+
         const titleByMaterialId = new Map(
           materialsData.map((m) => [m.materialId ?? m.id, m.title])
         );
@@ -66,7 +80,6 @@ export default function QuizGenerator({
 
         setAvailableNotes(formattedNotes);
 
-        // Keep passed noteId ONLY if it still exists in the database; otherwise pick the first available
         const passedIdExists = formattedNotes.some(
           (n) => String(n.noteId) === String(noteId)
         );
@@ -80,8 +93,8 @@ export default function QuizGenerator({
         }
       } catch (err) {
         if (!isMounted) return;
-        // Fallback if network fails while loading dropdown: keep passed noteId if present
-        setSelectedNoteId(noteId ? String(noteId) : '');
+        setNotesError(err.message || "Could not load your saved notes.");
+        setSelectedNoteId(noteId ? String(noteId) : "");
       } finally {
         if (isMounted) setIsLoadingNotes(false);
       }
@@ -93,21 +106,61 @@ export default function QuizGenerator({
     };
   }, [noteId]);
 
-  // Resolve the currently chosen note object from the dropdown (or fallback to prop)
   const activeNote = availableNotes.find(
     (n) => String(n.noteId) === String(selectedNoteId)
   );
 
+  // Resolve weak topics for the currently selected note (combining persisted weakTopicData + any session topics)
+  const noteWeakTopicEntries = useMemo(() => {
+    const persisted = Array.isArray(weakTopicData?.weakTopics)
+      ? weakTopicData.weakTopics.filter(
+          (wt) =>
+            selectedNoteId !== '' &&
+            String(wt.noteId) === String(selectedNoteId) &&
+            wt.topic
+        )
+      : [];
+
+    const byTopic = new Map(
+      persisted.map((wt) => [
+        wt.topic.trim(),
+        { topic: wt.topic.trim(), accuracy: wt.accuracy },
+      ])
+    );
+
+    if (
+      Array.isArray(initialTargetedTopics) &&
+      (selectedNoteId === '' || String(selectedNoteId) === String(noteId ?? ''))
+    ) {
+      for (const rawTopic of initialTargetedTopics) {
+        const clean = String(rawTopic || '').trim();
+        if (clean && !byTopic.has(clean)) {
+          byTopic.set(clean, { topic: clean, accuracy: null });
+        }
+      }
+    }
+
+    return Array.from(byTopic.values());
+  }, [weakTopicData, selectedNoteId, initialTargetedTopics, noteId]);
+
+  const activeWeakTopicNames = noteWeakTopicEntries.map((entry) => entry.topic);
+  const hasWeakTopics = activeWeakTopicNames.length > 0;
+  const effectiveTargeted = targetWeakOnly && hasWeakTopics;
+
   const handleGenerate = async (e) => {
+
     e.preventDefault();
     setIsGenerating(true);
     setIsErrorStatus(false);
-    setStatusMessage('Connecting to quiz generator...');
+    setStatusMessage(
+      effectiveTargeted
+        ? 'Connecting to AI for targeted weak-topic practice...'
+        : 'Connecting to quiz generator...'
+    );
 
     let hasFallbackStatus = false;
 
     try {
-      // Build notes text from the selected dropdown item, or fallback to passed finalizedNotes prop
       const notes = activeNote
         ? [activeNote.summary, ...activeNote.keyPoints].filter(Boolean).join('\n')
         : typeof finalizedNotes === 'string'
@@ -118,16 +171,24 @@ export default function QuizGenerator({
             ].filter(Boolean).join('\n');
 
       const resolvedNoteId = activeNote ? Number(activeNote.noteId) : null;
-      const resolvedTitle = activeNote?.title || finalizedNotes?.title || 'Generated Quiz';
+      const baseTitle = activeNote?.title || finalizedNotes?.title || 'Generated Quiz';
+      const resolvedTitle = effectiveTargeted
+        ? `${baseTitle} (Targeted Practice)`
+        : baseTitle;
+
+      const payload = {
+        noteId: resolvedNoteId,
+        title: resolvedTitle,
+        notes,
+        numQuestions,
+        questionType,
+
+        //send topics only when the targeted weak topics is active
+        ...(effectiveTargeted ? { weakTopics: activeWeakTopicNames } : {}),
+      };
 
       const questions = await generateQuizFromNotes(
-        {
-          noteId: resolvedNoteId,
-          title: resolvedTitle,
-          notes,
-          numQuestions,
-          questionType,
-        },
+        payload,
         (newStatus) => {
           const isFallback = /reverting to template|template quiz|fallback/i.test(newStatus);
           const isWarning = /took too long|unavailable|cannot reach|failed|error/i.test(newStatus);
@@ -142,20 +203,31 @@ export default function QuizGenerator({
       );
 
       if (hasFallbackStatus) {
-        setStatusMessage('Gemini API is currently busy. Reverting to template quiz...');
-        await delay(6000);
+        setStatusMessage('The Gemini API is currently busy. Reverting to template quiz...');
+        await delay(5000);
       } else {
         setIsErrorStatus(false);
-        setStatusMessage('Quiz ready! Starting in 5 seconds...');
+        setStatusMessage('Quiz ready! Quiz starts in 5 seconds...');
         await delay(5000);
       }
 
       setIsGenerating(false);
-      onQuizGenerated(questions);
+
+      onQuizGenerated(questions, {
+        // App uses this ID to find the saved quiz for the selected note.
+        noteId: resolvedNoteId,
+        // Tell App whether weak-topic mode was active.
+        isTargeted: effectiveTargeted,
+        // Keep the topics that were included in the generation request.
+        weakTopics: effectiveTargeted ? activeWeakTopicNames : [],
+      });
     } catch (err) {
+      //this catch handles quiz gen errors, NOT note-loading errors
       const message = err instanceof Error ? err.message : String(err);
+
       setIsErrorStatus(true);
       setStatusMessage(message);
+
       await delay(5000);
       setIsGenerating(false);
     }
@@ -166,7 +238,7 @@ export default function QuizGenerator({
   return (
     <div className="quiz-card">
       <div className="quiz-card-header">
-        <h2>Generate Quiz from Notes</h2>
+        <h2>{effectiveTargeted ? 'Generate Targeted Weak-Topic Quiz' : 'Generate Quiz from Notes'}</h2>
         {onBack && (
           <button onClick={onBack} className="btn-secondary">
             Back to Notes
@@ -206,6 +278,59 @@ export default function QuizGenerator({
           </div>
         )}
       </div>
+
+      {notesError && <p role="alert">{notesError}</p>}
+
+      {/* K9: Targeted Weak-Topic Practice Toggle & Preview */}
+      {hasWeakTopics && (
+        <div
+          className="form-group"
+          style={{
+            padding: '12px 14px',
+            borderRadius: '8px',
+            border: effectiveTargeted ? '1px solid #4F46E5' : '1px solid var(--border-color, #D1D5DB)',
+            backgroundColor: effectiveTargeted ? 'rgba(79, 70, 229, 0.06)' : 'transparent',
+          }}
+        >
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+              fontWeight: '600',
+              cursor: isGenerating ? 'not-allowed' : 'pointer',
+              marginBottom: '8px',
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={targetWeakOnly}
+              disabled={isGenerating}
+              onChange={(e) => setTargetWeakOnly(e.target.checked)}
+            />
+            <span>Focus on Weak Topics Only ({noteWeakTopicEntries.length})</span>
+          </label>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {noteWeakTopicEntries.map((entry) => (
+              <span
+                key={entry.topic}
+                style={{
+                  fontSize: '0.8rem',
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  backgroundColor: 'rgba(220, 38, 38, 0.1)',
+                  color: '#B91C1C',
+                  fontWeight: '500',
+                }}
+              >
+                {entry.topic}
+                {typeof entry.accuracy === 'number' ? ` (${entry.accuracy}%)` : ''}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Single dynamic status line */}
       {statusMessage && (
@@ -253,11 +378,13 @@ export default function QuizGenerator({
       >
         {isGenerating
           ? 'Processing Notes with AI...'
-          : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
+          : effectiveTargeted
+            ? `Generate ${numQuestions} Targeted Question${numQuestions > 1 ? 's' : ''}`
+            : `Generate ${numQuestions} Question${numQuestions > 1 ? 's' : ''}`}
       </button>
 
       <p style={{ marginTop: '12px', fontSize: '0.85rem', opacity: 0.75, textAlign: 'center' }}>
-        Questions are AI-generated based on the given notes. The AI may get it wrong.
+        Disclaimer: Questions are AI-generated based on the given notes. The AI may get it wrong.
       </p>
     </div>
   );
