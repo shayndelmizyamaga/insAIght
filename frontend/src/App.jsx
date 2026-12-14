@@ -132,7 +132,6 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     if (historyUserId == null) return;
-    setWeakTopicData(null);
     getWeakTopics(historyUserId)
       .then((data) => {
         if (!cancelled) setWeakTopicData({ ...data, userId: historyUserId });
@@ -148,7 +147,6 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
-    setQuizHistory([]);
     if (historyUserId == null) return;
 
     async function loadQuizHistory() {
@@ -176,6 +174,7 @@ function App() {
   const displayedResult = finalizedNotes || result;
   
   const handleLogin = (user) => {
+    setQuizHistory([]);
     setCurrentUser(user);
 
     const from = location.state?.from;
@@ -257,6 +256,36 @@ function App() {
   // J4 / K9: Track targeted weak-topic retakes and AI targeted generation
   const [isTargetedRetake, setIsTargetedRetake] = useState(false);
   const [targetedWeakTopics, setTargetedWeakTopics] = useState([]);
+
+  // Listen for an expired session after all state has been declared.
+  useEffect(() => {
+    const expireSession = () => {
+      setCurrentUser(null);
+      setPage("login");
+      setLesson(null);
+      setResult(null);
+      setFinalizedNotes(null);
+      setOpenedNotes({});
+      setQuizHistory([]);
+      setWeakTopicData(null);
+      setQuizQuestions([]);
+      setActiveQuizId(null);
+      setParentAttemptId(null);
+      setAttemptResult(null);
+      setUserAnswers({});
+      setSelectedNoteId(null);
+      setSelectedMaterialId(null);
+      setLessonDraft(null);
+      setLoading(false);
+      setError("");
+      setRequestId(0);
+      setSummaryOrigin("input");
+      setIsTargetedRetake(false);
+    };
+
+    window.addEventListener("insaight:session-expired", expireSession);
+    return () => window.removeEventListener("insaight:session-expired", expireSession);
+  }, []);
 
   // C1: Receive submitted lesson
   const handleLessonSubmit = (submittedLesson) => {
@@ -460,7 +489,7 @@ function App() {
 
     try {
       const quizId = await resolveQuizId(
-        selectedNoteId,
+        meta.noteId ?? selectedNoteId,
         questions
       );
 
