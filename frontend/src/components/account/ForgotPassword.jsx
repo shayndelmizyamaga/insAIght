@@ -114,7 +114,7 @@ function ForgotPassword({ onNavigate }) {
           </button>
         </form>
 
-        <button className="recovery-back" type="button" onClick={() => onNavigate("login")}>
+        <button className="recovery-back" type="button" onClick={() => onNavigate("/login")}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/><path d="M9 12h11"/></svg>
           Back to Login
         </button>
